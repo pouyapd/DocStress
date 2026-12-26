@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Fixed:** the contents page of a suite wrote the values in the documents with the unit keys of
+  the suite file ("25 day", "24 h", "40 C"). It now shows them as DocStress writes them in the
+  generated documents ("25 days", "24 hours", "40 °C"), as the facts table beside them did.
+- **Fixed:** a run showed a negative time for its first second ("-7 s elapsed"), because the clock
+  still held the time of the page's last update. It now starts at 0 s, and the estimate of the
+  time left waits for the first tick.
+- **New:** component tests for both, and three checks in `scripts/e2e_docstress.py`.
+
 ## DocStress 0.1.0 (2026-12-26)
 
 First release of DocStress; notes for readers in `docs/docstress/RELEASE_NOTES.md`.

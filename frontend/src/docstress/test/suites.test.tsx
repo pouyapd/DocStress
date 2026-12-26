@@ -13,9 +13,10 @@ vi.mock("../state/storage", async (original) => ({
 }));
 
 import { App } from "../App";
-import type { Info, SuiteInfo, SuiteSource } from "../backend";
+import type { Info, SuiteSource } from "../backend";
 import { navigate } from "../state/router";
 import type { Report } from "../types";
+import { suiteInfo } from "./catalog";
 import fixture from "./fixture-report.json";
 
 window.scrollTo = () => undefined;
@@ -25,23 +26,6 @@ const kestrel = JSON.parse(JSON.stringify(fixture)) as Report;
 const KESTREL = { id: "kestrel_sla", title: "Kestrel Cloud Storage service terms" };
 kestrel.suite = { ...kestrel.suite, ...KESTREL };
 kestrel.suite_source = { ...(kestrel.suite_source as SuiteSource), ...KESTREL };
-
-/** The catalog entry the backend writes for a suite, rebuilt from a report's copy of the suite. */
-function suiteInfo(report: Report): SuiteInfo {
-  const source = report.suite_source as SuiteSource;
-  return {
-    id: source.id,
-    title: source.title,
-    description: source.description,
-    dataset: "fixture",
-    documents: source.documents.map((d) => d.id),
-    facts: source.facts.map((f) => ({ id: f.id, label: f.label, value: `${f.value.number} ${f.value.unit}`, document: f.document })),
-    questions: source.questions.length,
-    variants: {},
-    variants_by_fact: {},
-    source,
-  };
-}
 
 const catalog: Info = { version: "test", families: [], targets: [], suites: [suiteInfo(arden), suiteInfo(kestrel)] };
 
@@ -121,5 +105,22 @@ describe("several suites", () => {
     render(<App backend={null} samplesUrl="/samples/" catalogUrl="/catalog.json" />);
     await waitFor(() => expect(selects().run.value).toBe("sample-kestrel_sla"));
     expect(requested).not.toContain("/samples/arden_hx200.json");
+  });
+});
+
+describe("the contents of a suite", () => {
+  it("writes the highlighted values with their full unit, as the documents and the facts table do", async () => {
+    await act(async () => navigate(["suites", "arden_hx200"]));
+    render(<App backend={null} samplesUrl="/samples/" catalogUrl="/catalog.json" />);
+    await waitFor(() => expect(document.querySelectorAll("mark.ds-mark-fact")).toHaveLength(11));
+
+    const marks = [...document.querySelectorAll("mark.ds-mark-fact")];
+    const written = Object.values(arden.suite.facts).map((f) => f.value);
+    expect(marks.map((m) => m.textContent).sort()).toEqual([...written].sort());
+    // The defect: "12 month", "2000 h" and "40 C", the unit keys of the suite file.
+    expect(written).toEqual(expect.arrayContaining(["12 months", "2000 hours", "40 °C"]));
+    const title = (value: string) => marks.find((m) => m.textContent === value)?.getAttribute("title");
+    expect(title("12 months")).toBe("Service interval: 12 months, alternative 18 months");
+    expect(title("40 °C")).toBe("Maximum ambient temperature: 40 °C, alternative 45 °C");
   });
 });
