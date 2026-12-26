@@ -1,11 +1,12 @@
 <h1 align="center">GroundedAI</h1>
 
-> **Legacy system.** This was the README of this repository until DocStress replaced it. GroundedAI
-> is frozen: it is kept as the first reference target of DocStress, and its live demo and API stay
-> online at the URLs below. Its final state is preserved in the tags `groundedai-final` and
-> `groundedai-dev-final` and the branch `legacy/groundedai`. The repository was renamed from
-> `GroundedAI` to `DocStress` on 26 December 2026. For DocStress, see the
-> [repository README](../README.md).
+> **Predecessor of DocStress.** This project started in October 2026 as GroundedAI and became
+> [DocStress](../README.md) in December 2026: DocStress (evolved from GroundedAI). GroundedAI is
+> frozen. DocStress keeps it as its first reference system, and its live demo and API stay online at
+> the URLs below. Its final state is preserved in the tags `groundedai-final` (released version) and
+> `groundedai-dev-final` (last development version, never released) and the branch
+> `legacy/groundedai`. This page was the README of the repository until it was renamed from
+> `GroundedAI` to `DocStress` on 26 December 2026.
 
 <p align="center">
   <b>Ask your PDFs. Every statement in the answer comes with its exact quote, its page and the checks that ran on it, or GroundedAI refuses and says why.</b>
@@ -334,7 +335,7 @@ not used in development; 60 questions written without access to GroundedAI; run 
 | **Reported edition changes that are not layout noise** | ≥ 0.75 | **0.73 (27 of 37): not met** |
 
 **The release candidate failed two of its eleven pre-registered thresholds**, so the development
-branch is not released. Full table with intervals:
+branch was not released. Full table with intervals:
 [docs/EVIDENCE_QUALITY_2026-12.md](EVIDENCE_QUALITY_2026-12.md). On 2026-12-14 the raw
 questions of this test set (and of the earlier MDR test set) were published with this branch by
 mistake for about 30 minutes, then removed from its history; both sets are retired and will not
@@ -350,10 +351,29 @@ These are development results, not independent validation and not a measure of a
 documents. A new held-out test written by someone without access to the code is pre-registered
 in [`evaluation/PREREGISTRATION_V3.md`](../evaluation/PREREGISTRATION_V3.md) and has not been run.
 
-**Earlier rounds (public version).** Real NIST publications (53 hand-written test questions, 108
-test claims): extractive answers 0.725 correct with the current defaults, qwen2.5:1.5b 0.775;
-the browser NLI check reached macro-F1 0.716 on the test claims against 0.388 for the lexical
-check. A LoRA fine-tune of Qwen2.5-1.5B on a free Colab T4 improved the citation format but
+**Released version, real documents** (November 2026; 53 hand-written test questions on three NIST
+publications). Correct answers and refusals depend on the settings of the extractive generator, so
+the three settings are reported together:
+
+| Extractive answers, default embedder | Correct, of 40 answerable | Answerable refused | Unanswerable refused, of 6 | Evidence page in the top 5 |
+|---|---|---|---|---|
+| Original settings | 24 (0.600) | 4 | 2 | 0.81 |
+| Plus cleaner PDF text and looser word matching | 29 (0.725) | 3 | 1 | 0.86 |
+| Plus the stricter relevance check (**released default**) | 25 (0.625) | 10 | 4 | 0.86 |
+
+The local model qwen2.5:1.5b answered 31 of the 40 correctly (0.775). With the bge-small embedder
+instead of the default one (second setting), the evidence page was in the top 5 for 0.90 of the 44
+questions with marked pages, and correct answers stayed at 29.
+
+The checks of single statements were compared on 108 hand-written test claims:
+
+| Check | Macro-F1 |
+|---|---|
+| Lexical check, default (`claims-v1`) | 0.409 |
+| Lexical check with the optional added-detail rule (off by default since 15 November 2026) | 0.388 |
+| NLI meaning check, the int8 model of the browser demo | 0.716 |
+
+A LoRA fine-tune of Qwen2.5-1.5B on a free Colab T4 improved the citation format but
 lowered correctness on real documents (34 to 23 of 40), so it is not used. Details:
 [docs/RESEARCH_EVALUATION.md](RESEARCH_EVALUATION.md),
 [docs/RELIABILITY_V3.md](RELIABILITY_V3.md), [docs/FINETUNING.md](FINETUNING.md),
@@ -385,14 +405,16 @@ lowered correctness on real documents (34 to 23 of 40), so it is not used. Detai
 
 Every limitation with its measurement: [docs/KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
-## Next priorities
+## Open points when GroundedAI was frozen
+
+Work continues on DocStress. These were the next steps for GroundedAI in December 2026:
 
 1. **A new held-out test** written by someone without access to GroundedAI, as pre-registered in
    [`evaluation/PREREGISTRATION_V3.md`](../evaluation/PREREGISTRATION_V3.md), run once.
 2. **Answer precision:** refuse or ask back when the best sentence answers only part of the
    question, and handle questions worded unlike the document.
-3. **Merging and deploying the development branch** only if the new test passes; the free
-   cloud instance would stay in light mode.
+3. **Releasing the development version** only if the new test passes; the free cloud instance
+   would stay in light mode.
 4. **The meaning check on the server**, with its own evaluation.
 5. **User accounts, permissions and an audit log** before any shared use with confidential
    documents.
@@ -409,13 +431,18 @@ python scripts/attack_check.py     # 32 attacks over HTTP (development branch)
 The default suite is offline: SQLite, deterministic providers and a fake Ollama server; no
 model, key or network is needed.
 
-* **Development branch** (2026-12-14, development laptop, not yet run in CI): backend 924
-  passed and 12 skipped (the PostgreSQL tests, run separately); front end 142; ruff and mypy
-  clean; attack script 32 of 32; regression gates 61 of 61 (light) and 81 of 81 (full).
-* **Public version** (`main`, CI run
-  [43980548263](https://github.com/pouyapd/DocStress/actions/runs/43980548263)): all 8 jobs
-  passed; backend 596 passed on Python 3.12 and 3.13, 8 PostgreSQL + pgvector tests, 103
-  front-end tests, the online demo in a browser.
+* **Released version** (tag `groundedai-final`, CI run
+  [49668340492](https://github.com/pouyapd/DocStress/actions/runs/49668340492), 15 December 2026):
+  all 8 jobs passed; backend 596 passed on Python 3.12 and 3.13, 8 PostgreSQL + pgvector tests,
+  103 front-end tests, the online demo in a browser (16 of 16 checks).
+* **Last development version** (tag `groundedai-dev-final`, CI run
+  [49668348129](https://github.com/pouyapd/DocStress/actions/runs/49668348129), 15 December 2026):
+  all 8 jobs passed; backend 925 passed on Python 3.12 and 3.13, 11 PostgreSQL + pgvector tests,
+  142 front-end tests, the online demo in a browser (20 of 20 checks). On the development laptop:
+  attack script 32 of 32; regression gates 61 of 61 (light) and 81 of 81 (full).
+* **Since 26 December 2026** the development version is part of `main`, where its tests run
+  together with those of DocStress on every change
+  ([CI runs](https://github.com/pouyapd/DocStress/actions/workflows/ci.yml)).
 
 Details: [docs/TESTING.md](TESTING.md).
 

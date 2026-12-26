@@ -1,7 +1,13 @@
-# GroundedAI: portfolio summary
+# DocStress (evolved from GroundedAI): summary of the GroundedAI phase
 
-A short, factual summary of the project for CVs, applications and interviews. Every figure links
-to the document or report it comes from.
+A short, factual summary for CVs, applications and interviews. Every figure links to the document
+or report it comes from.
+
+> The project started in October 2026 as GroundedAI and became [DocStress](../README.md) in December
+> 2026. GroundedAI is frozen and serves as the first reference system of DocStress. This page covers
+> only the GroundedAI phase, mainly the LoRA experiment. The other GroundedAI results are in
+> [docs/GROUNDEDAI.md](GROUNDEDAI.md#evaluation); the DocStress results are in
+> [BENCHMARK.md](docstress/BENCHMARK.md).
 
 ## Project overview
 
@@ -95,7 +101,7 @@ Full write-up: [docs/FINETUNING.md](FINETUNING.md). Raw reports:
   should be refused rose sharply.
 - **Negative:** the adapter refused too often and copied single sentences that did not answer the
   question, so correctness on real NIST documents fell clearly on validation and on the test set.
-- **Decision:** the adapter is not used. The base model stays the production default because the
+- **Decision:** the adapter is not used. The base model stays the default local model because the
   adapter did not keep answer correctness.
 - **Likely causes (hypotheses, not proven):** 31% of the NIST training examples are refusals that
   look almost like answer examples; answer targets were kept only when the answer appeared word
@@ -120,10 +126,11 @@ Full write-up: [docs/FINETUNING.md](FINETUNING.md). Raw reports:
   citation compliance and abstention, with paired bootstrap intervals. The adapter raised
   citation-format compliance from 27/53 to 53/53 replies but lowered correct answers on a
   protected real-document test set from 34/40 to 23/40. I reported the negative result and kept
-  the base model in production.
-- Built GroundedAI, an open-source RAG application (FastAPI, LangChain, React) that matches every
-  answer statement to an exact quote and page in the source PDFs and runs entirely in the browser
-  (Pyodide, WebLLM).
+  the base model.
+- Built GroundedAI, the open-source RAG application that DocStress evolved from (FastAPI,
+  SQLAlchemy, PostgreSQL + pgvector, LangChain, React). It checks every answer statement against
+  the source PDFs and shows the matching quote and page, or refuses with a reason. The public demo
+  runs entirely in the browser (Pyodide, WebLLM).
 
 ## Interview explanation (about two minutes)
 
@@ -144,6 +151,6 @@ Full write-up: [docs/FINETUNING.md](FINETUNING.md). Raw reports:
 > NIST test set fell from 34 to 23 of 40, and validation showed the same drop. Most new refusals
 > had the evidence in the passages. My reading is that the training data taught refusal too
 > strongly: many refusal examples looked almost like answer examples, and every answer was a
-> single copied sentence. The validation loss could not show this. So I kept the base model in
-> production and documented the result. The next run would change the data and choose the
-> checkpoint on validation correctness, not loss.
+> single copied sentence. The validation loss could not show this. So I kept the base model and
+> documented the result. The next run would change the data and choose the checkpoint on
+> validation correctness, not loss.
