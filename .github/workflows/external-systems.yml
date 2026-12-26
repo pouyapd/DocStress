@@ -74,13 +74,15 @@ jobs:
         run: |
           started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           env-docstress/bin/docstress run --suite "$SUITE" --system "$SYSTEM=$URL" --timeout 900 --out run $PART
+          embeddings=$(for ref in $(find ~/.cache -path '*/models--*/refs/main'); do
+            echo "$(grep -o 'models--[^/]*' <<< "$ref")@$(cat "$ref")"; done)
           jq -n --arg system "$SYSTEM" --arg suite "$SUITE" \
             --arg commit "$GITHUB_SHA" --arg workflow_run "$GITHUB_RUN_ID" \
             --arg started "$started" --argjson seconds "$SECONDS" \
             --arg cpu "$(lscpu | sed -n 's/^Model name: *//p')" \
             --arg ollama "$(curl -fsS localhost:11434/api/version | jq -r .version)" \
             --argjson model "$(cat run/model.json)" \
-            --arg embeddings "$(cd ~/.cache/huggingface/hub && for m in models--*; do echo "${m#models--}@$(cat "$m/refs/main")"; done)" \
+            --arg embeddings "$embeddings" \
             '$ARGS.named' | tee run/job.json
       - name: The system answered, and showed its text and its passages
         if: github.event_name == 'pull_request'

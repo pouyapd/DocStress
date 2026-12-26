@@ -13,8 +13,9 @@ Put together from two pages of the LangChain documentation (read on 2026-12-26):
 * the prompt that answers from the results: "Evaluate a RAG application",
   https://docs.langchain.com/langsmith/evaluate-rag-tutorial
 
-The model is the local one of the LlamaIndex example, at temperature 0, so that two runs on the
-same documents can be compared. Nothing here was tuned on DocStress's suites.
+The model is the local one of the LlamaIndex example. Its temperature is 0, so that two runs on
+the same documents can be compared, and an answer ends after 1,000 tokens, so that a model that
+repeats itself cannot block a run. Nothing here was tuned on DocStress's suites.
 """
 
 from __future__ import annotations
@@ -51,7 +52,7 @@ def load_pdf_pages(path: Path) -> list[Document]:
 
 class LangChainApp:
     def __init__(self, model: str) -> None:
-        self.llm = ChatOllama(model=model, temperature=0, seed=0)
+        self.llm = ChatOllama(model=model, temperature=0, seed=0, num_predict=1000)
         self.embeddings = HuggingFaceEmbeddings(
             model_name="sentence-transformers/all-mpnet-base-v2",
             encode_kwargs={"normalize_embeddings": True},

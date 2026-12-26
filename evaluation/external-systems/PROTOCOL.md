@@ -31,7 +31,8 @@ prompts, and a difference between them says nothing about what either library ca
 | Code | `examples/systems/langchain_app.py` | `examples/systems/llamaindex_app.py` |
 
 Both answer with `llama3.1:8b` (4-bit, digest `46e0c10c039e…`), the model of the LlamaIndex
-tutorial, in Ollama 0.40.26 on a CPU, at temperature 0 with a fixed seed. Library versions are
+tutorial, in Ollama 0.40.26 on a CPU, at temperature 0 with a fixed seed. An answer ends after
+1,000 tokens, so that a model that repeats itself cannot block the run. Library versions are
 pinned in `examples/systems/requirements-*.txt`. Neither program gives page citations, because
 neither tutorial does; DocStress reports that stage as not exposed. Nothing was tuned on the
 suites.
@@ -62,8 +63,11 @@ case once more with `docstress replay`.
 **Known before the run.** On 2026-12-26 both programs answered eight tests on one fact
 (`kestrel_sla`, `maintenance_notice`), with a word-count stand-in for the embedding models and
 `qwen2.5:1.5b` as the language model, to see that they work. Each passed seven; both failed the
-test with an outdated edition. The spellings that DocStress accepts were extended on the same day
-(see the changelog), before any answer of this study existed.
+test with an outdated edition. The smoke test of the workflow then asked two of these questions
+with the real embedding models and `qwen2.5:0.5b`: the LangChain example passed both, the
+LlamaIndex example failed the one with an outdated edition. No other fact was tried and the
+language model of the study was not used. The spellings that DocStress accepts were extended on
+the same day (see the changelog), before any answer of this study existed.
 
 ## Measures
 
@@ -84,8 +88,8 @@ test with an outdated edition. The spellings that DocStress accepts were extende
   invented figures without a passage), and failures attributed to retrieval although a passage
   contains the right value. At most the latter can be wrong attributions.
 * **Outdated editions:** which of the two figures the retrieved passages contained.
-* **Repeatability:** the share of failure cases with the same diagnosis when run again (same
-  verdict, same status of every stage).
+* **Repeatability:** the share of failure cases with the same diagnosis when run again on the
+  same machine (same verdict, same status of every stage).
 
 ## Second reading of the answers
 
@@ -119,7 +123,7 @@ the answers of the two built-in systems and on examples
 
 ## Predictions
 
-Written after the eight pilot tests and before the run:
+Written after these trials and before the run:
 
 1. On the original documents, both programs give more right answers than either built-in system.
 2. `superseded_edition` is the edit with the lowest share of passed tests for both programs.

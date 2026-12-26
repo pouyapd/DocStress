@@ -7,9 +7,10 @@
 The query engine of "Starter Tutorial (Using Local LLMs)" (read on 2026-12-26):
 https://developers.llamaindex.ai/python/framework/getting_started/starter_example_local/
 Reader, chunking, number of passages (two) and prompt are the defaults of the library; the
-embedding model and the language model are the ones the tutorial names. Only the temperature
-is set (to 0), so that two runs on the same documents can be compared. Nothing here was tuned
-on DocStress's suites.
+embedding model and the language model are the ones the tutorial names. Added are temperature 0,
+so that two runs on the same documents can be compared, and a limit of 1,000 tokens per answer,
+so that a model that repeats itself cannot block a run. Nothing here was tuned on DocStress's
+suites.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ class LlamaIndexApp:
             request_timeout=360.0,
             context_window=8000,
             temperature=0,
-            additional_kwargs={"seed": 0},
+            additional_kwargs={"seed": 0, "num_predict": 1000},
         )
 
     def load(self, folder: Path) -> None:
