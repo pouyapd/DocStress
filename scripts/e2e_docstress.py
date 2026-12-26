@@ -739,6 +739,12 @@ def main() -> int:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=not args.headed)
                 context = browser.new_context(viewport=DESKTOP, accept_downloads=True)
+                if args.url:
+                    # A public page may reach 127.0.0.1 only if the user allows it: Chromium asks
+                    # first. The connection check below stands for a user who clicked "Allow".
+                    parts = urllib.parse.urlsplit(base)
+                    origin = f"{parts.scheme}://{parts.netloc}"
+                    context.grant_permissions(["local-network-access"], origin=origin)
                 context.on("request", lambda r: requests.append((r.method, r.url)))
                 page = context.new_page()
                 page.on("console", lambda m: console.append(m.text) if m.type == "error" else None)

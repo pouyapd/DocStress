@@ -13,6 +13,9 @@ First release of DocStress; notes for readers in `docs/docstress/RELEASE_NOTES.m
 - **Unchanged:** the GroundedAI demo stays at https://pouyapd.github.io/GroundedAI/ , with the same
   files (tag `groundedai-final`), now served by the author's user site. The Python package, the
   `groundedai` and `docstress` commands and the GroundedAI API keep their names and addresses.
+- **Fixed:** in the browser demo, a failed "Check connection" did not say that the browser may have
+  blocked the request: Chrome asks before a public page may reach `127.0.0.1` or the local network.
+  The end-to-end check of the deployed demo now grants that permission.
 - **New:** a social preview image made from the overview of the browser demo
   (`scripts/make_docstress_social_preview.py`).
 
