@@ -49,7 +49,8 @@ from groundedai.services.container import Services, build_services
 
 DEFAULT_PAGE_MODEL = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC"
 PAGE_PROVIDER = "webllm"
-BASE_URL = "http://groundedai.browser"
+BASE_HOST = "groundedai.browser"
+BASE_URL = f"http://{BASE_HOST}"
 _ROLES = {"system": "system", "human": "user", "ai": "assistant"}
 
 
@@ -93,6 +94,10 @@ class BrowserDemo:
             _env_file=None,
             data_dir=Path(data_dir),
             generation_provider="extractive-demo",
+            quality="light",  # ONNX Runtime has no build for Pyodide
+            pdf_engine="pypdf",  # PDFium has no build for Pyodide
+            # requests come only from this page, addressed to BASE_URL; nothing listens on a network
+            trusted_hosts=[BASE_HOST],
         )
         self.services: Services = build_services(self.settings)
         self.extractive = build_generation_provider(self.settings)
@@ -155,6 +160,15 @@ class BrowserDemo:
         """One HTTP request through the application, as a server would receive it."""
         response = await self.client.request(method, path, headers=headers, content=body)
         return response.status_code, list(response.headers.multi_items()), response.content
+
+    def checkpoint(self) -> None:
+        """Write SQLite's write-ahead log into the database file, so that a copy of the data
+        directory (the page keeps one in IndexedDB) holds every committed change."""
+        engine = self.services.engine
+        if engine.dialect.name != "sqlite":
+            return
+        with engine.connect() as connection:
+            connection.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def select_generator(self, name: str, model: str | None = None) -> None:
         """``extractive`` (the default demo generator) or ``webllm`` (a model in the page)."""

@@ -70,6 +70,7 @@ from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from groundedai.core.quantities import MONTHS, Quantity, Range, read_quantities, read_ranges
+from groundedai.core.references import label_spans, reference_spans
 from groundedai.core.text import find_normalized_span, split_sentences, tokenize
 from groundedai.generation.claims import (
     QUESTION_FILLERS,
@@ -83,7 +84,7 @@ from groundedai.generation.equivalents import rewrite_phrases
 from groundedai.generation.safety import detect_injection
 from groundedai.generation.versions import Edition
 
-DisagreementKind = Literal["conflict", "different_dates", "different_versions"]
+DisagreementKind = Literal["conflict", "different_dates", "different_versions", "different_wording"]
 DisagreementVersion = Literal["disagreement-v1", "disagreement-v2", "disagreement-v3"]
 MIN_FOCUS_WORDS = 2
 MAX_REPORTED = 3
@@ -110,6 +111,8 @@ _EDITION_RE = re.compile(
     re.IGNORECASE,
 )
 _YEAR_IN_TITLE_RE = re.compile(r"\b(?:19|20)\d{2}\b")
+# "2017/745": the number of a regulation, not a year the document applies to ("2025/26" is one).
+_ACT_NUMBER_RE = re.compile(r"\b(?:19|20)\d{2}/(?!(?:19|20)\d{2}\b)\d{3,}\b")
 # disagreement-v2: a date that only says when a document was written or edited.
 _REVISION_RE = re.compile(
     rf"\b(?:last\s+)?(?:updated|revised|edited|reviewed|modified|amended|published|issued|"
@@ -247,6 +250,7 @@ class Statement:
     # disagreement-v3 only
     modal: str | None = None  # SHALL, SHOULD NOT, MAY, ...
     edition: str | None = None  # the document's edition, for different_versions
+    only_here: str = ""  # different_wording: the words the other edition does not have
 
     def value_texts(self) -> list[str]:
         if not self.ranges:
@@ -303,6 +307,18 @@ class Disagreement:
                 f"{b.edition or 'no edition given'}) and state different {what}: "
                 f"{a.label} says {a.stance()}, {b.label} says {b.stance()}. GroundedAI does not "
                 "decide which version applies; check both documents."
+            )
+        if self.kind == "different_wording":
+            a, b = self.first, self.second
+            only = " ".join(
+                f'Only {side.label} has: "{side.only_here}".' for side in (a, b) if side.only_here
+            )
+            return (
+                f"Sources {a.label} and {b.label} come from two versions of the same document "
+                f"({a.document_title}: {a.edition or 'no edition given'}; {b.document_title}: "
+                f"{b.edition or 'no edition given'}) and word this statement differently. "
+                f"{only} GroundedAI does not decide whether the difference matters or which "
+                "version applies; check both documents."
             )
         if self.kind == "different_dates":
             dates = "; ".join(
@@ -400,12 +416,33 @@ def asked_words(question: str, stem: Stemmer = claim_stem) -> set[str]:
     return claim_words(question, stem) - names - fillers
 
 
-def _document_dates(sources: Sequence[SourceBlock]) -> dict[str, tuple[str, ...]]:
-    """Dates that say when a document applies, from its title and its passages in the context."""
+def stated_values(sentence: str, quantities: Sequence[Quantity]) -> list[Quantity]:
+    """``quantities`` without the numbers that only say where a text is.
+
+    "Article 120(3c)", "Rule 22", "3.3. Software driving ..." and the mark of a footnote are
+    not amounts of anything: two passages that name different articles do not disagree. Only
+    numbers without a unit can be such a label, so "30 days" is always a value.
+    """
+    places = reference_spans(sentence) + label_spans(sentence)
+    return [
+        quantity
+        for quantity in quantities
+        if quantity.kind not in ("count", "number")
+        or not any(start <= quantity.start < end for start, end in places)
+    ]
+
+
+def _document_dates(
+    sources: Sequence[SourceBlock], acts_are_dates: bool = True
+) -> dict[str, tuple[str, ...]]:
+    """Dates that say when a document applies, from its title and its passages in the context.
+    Without ``acts_are_dates`` the number of a regulation in the title is not a year."""
     found: dict[str, list[str]] = {}
     for block in sources:
         dates = found.setdefault(block.chunk.document_id, [])
         title = block.chunk.document_title
+        if not acts_are_dates:
+            title = _ACT_NUMBER_RE.sub(" ", title)
         for match in _EDITION_RE.finditer(title):
             dates.append(match.group(0))
         if not _EDITION_RE.search(title):
@@ -416,7 +453,11 @@ def _document_dates(sources: Sequence[SourceBlock]) -> dict[str, tuple[str, ...]
 
 
 def _statements(
-    question: str, focus: set[str], sources: Sequence[SourceBlock], v2: bool = False
+    question: str,
+    focus: set[str],
+    sources: Sequence[SourceBlock],
+    v2: bool = False,
+    same_subject: bool = False,
 ) -> list[Statement]:
     dates_are_values = bool(_ASKS_FOR_DATE_RE.search(question))
     kinds = asked_kinds(question)
@@ -440,6 +481,8 @@ def _statements(
             if not words - title_words:
                 continue  # a heading that only repeats the title
             found_quantities = read_quantities(sentence).quantities
+            if same_subject:
+                found_quantities = stated_values(sentence, found_quantities)
             values = tuple(
                 quantity
                 for quantity in found_quantities
@@ -677,8 +720,15 @@ def find_disagreements(
     sources: Sequence[SourceBlock],
     version: DisagreementVersion = "disagreement-v1",
     editions: Mapping[str, Edition] | None = None,
+    same_subject: bool = False,
 ) -> list[Disagreement]:
     """Pairs of passages from different documents that disagree about what is asked.
+
+    ``same_subject`` (used by ``disagreement-v3`` since 2026-12-10) is stricter about what can
+    disagree: article, section and footnote numbers are not values, and both statements must
+    contain the *same* asked words. "Invoices are paid within 45 days" and "claims must be
+    submitted within 30 days" each contain words of a question about both, and say nothing
+    about each other.
 
     ``version`` chooses the method. Since 2026-10-19 both versions leave out statements from
     documents that never mention a name the question gives (a question about one organisation
@@ -694,17 +744,20 @@ def find_disagreements(
     if not focus:
         return []
     stem = claim_key_v2 if v2 else claim_stem
-    statements = _statements(question, focus, sources, v2)
+    statements = _statements(question, focus, sources, v2, same_subject)
     # Both versions (fixed 2026-10-19): another organisation's document is not about the question.
     statements = _from_named_documents(statements, sources, question_names(question, stem), stem)
     candidates = _about_the_question(statements, focus, v2)
-    document_dates = _document_dates(sources)
+    document_dates = _document_dates(sources, acts_are_dates=not same_subject)
     dates_v2 = _document_dates_v2(sources) if v2 else {}
+    needed = min(MIN_FOCUS_WORDS, len(focus))
     found: dict[tuple[str, str], Disagreement] = {}
     ranked = sorted(candidates, key=lambda statement: -statement.focus)
     for index, first in enumerate(ranked):
         for second in ranked[index + 1 :]:
             if first.document_id == second.document_id:
+                continue
+            if same_subject and len(first.words & second.words & focus) < needed:
                 continue
             disagreement = (
                 _classify_v2(first, second, dates_v2)

@@ -32,6 +32,21 @@ class DocumentOut(BaseModel):
     error_code: str | None = None
     error_message: str | None = None
     page_count: int | None = None
+    pages_without_text: list[int] | None = Field(
+        default=None,
+        description="PDF pages with no text after extraction and OCR (scanned pages OCR could "
+        "not read reliably, figures, blank pages, or OCR off). They are not searched. Null for "
+        "text files and for documents indexed before this was recorded.",
+    )
+    unsearched_reason: str | None = Field(
+        default=None,
+        description="Why the pages in pages_without_text were not read by OCR, when known.",
+    )
+    ocr_pages: list[int] | None = Field(
+        default=None,
+        description="PDF pages whose text was read by OCR (recognised from the page image, "
+        "not extracted from a text layer; check quotes from them against the page).",
+    )
     char_count: int | None = None
     chunk_count: int
     embedding_model: str | None = None
@@ -121,3 +136,67 @@ class ReindexStatus(BaseModel):
     job: ReindexJobOut | None = Field(
         default=None, description="The running job, or the last one since the server started."
     )
+
+
+class EditionComparisonRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    old_document_id: DocumentId = Field(description="The earlier edition")
+    new_document_id: DocumentId = Field(description="The later edition")
+
+
+class ComparedDocumentOut(BaseModel):
+    id: str
+    title: str
+    filename: str
+    sha256: str
+    pages: int
+    pages_without_text: list[int] = Field(
+        default_factory=list,
+        description="Pages that gave no text (scanned without OCR, a figure or blank): nothing on "
+        "them was compared",
+    )
+
+
+class EditionChangeOut(BaseModel):
+    kind: Literal[
+        "added", "removed", "modified", "footnote_number", "abbreviation", "numbering"
+    ] = Field(
+        description="footnote_number: the wordings differ only in footnote numbers (the "
+        "footnotes were renumbered); abbreviation: only a term is written as the abbreviation "
+        "the document defines for it, or the other way round; numbering: only a leading "
+        "section number differs or is missing. These are listed apart, as they rarely change "
+        "the meaning"
+    )
+    old_text: str = Field(description="Text of the earlier edition (empty when added)")
+    new_text: str = Field(description="Text of the later edition (empty when removed)")
+    old_pages: list[int] = Field(description="Pages of the earlier edition the text is on")
+    new_pages: list[int] = Field(description="Pages of the later edition the text is on")
+    similarity: float = Field(description="Word similarity of a modified pair (0 to 1)")
+    signals: list[str] = Field(
+        description="What differs that often matters: figures, obligation wording, negation, "
+        "device classes, references. A hint for the reviewer, not a judgement."
+    )
+
+
+class EditionComparisonOut(BaseModel):
+    old_document: ComparedDocumentOut
+    new_document: ComparedDocumentOut
+    counts: dict[str, int] = Field(
+        description="Changes by kind: added, removed, modified, footnote_number, abbreviation, "
+        "numbering"
+    )
+    unchanged_sentences: int
+    moved_sentences: int = Field(description="Sentences that only moved (not listed as changes)")
+    edition_labels: int = Field(
+        description="Cover lines and sentences whose only difference is an edition label or date "
+        "(not listed as changes)"
+    )
+    truncated: bool = Field(
+        default=False,
+        description="The time limit for pairing changed sentences ran out: some changed "
+        "sentences are listed as removed and added instead of modified",
+    )
+    changes: list[EditionChangeOut]
+    method: str
+    limitations: list[str]

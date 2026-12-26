@@ -25,10 +25,21 @@ const ICONS: Record<Tone, ReactNode> = {
 };
 
 /** A status colour never appears alone: every badge carries an icon and a text label. */
-export function Badge({ tone, children, icon }: { tone: Tone; children: ReactNode; icon?: ReactNode }) {
+export function Badge({
+  tone,
+  children,
+  icon,
+  title,
+}: {
+  tone: Tone;
+  children: ReactNode;
+  icon?: ReactNode;
+  /** A longer explanation, shown on hover and read by screen readers. */
+  title?: string;
+}) {
   const className = tone === "neutral" ? "badge" : `badge badge-${tone}`;
   return (
-    <span className={className}>
+    <span className={className} title={title}>
       {icon ?? ICONS[tone]}
       {children}
     </span>
@@ -68,7 +79,7 @@ export function AnswerStatusBadge({ status, grounding }: { status: AnswerStatus;
 export function VerdictBadge({ verdict }: { verdict: Verdict }) {
   switch (verdict) {
     case "verified":
-      return <Badge tone="good">All statements matched retrieved text</Badge>;
+      return <Badge tone="good">Statements found in the passages</Badge>;
     case "partially_verified":
       return <Badge tone="warning">Some statements did not match retrieved text</Badge>;
     case "unverified":
@@ -79,7 +90,7 @@ export function VerdictBadge({ verdict }: { verdict: Verdict }) {
 }
 
 const EVIDENCE_TEXT: Record<EvidenceVerdict, [Tone, string]> = {
-  all_found: ["good", "Every statement matched text"],
+  all_found: ["good", "Statements found in the passages"],
   some_uncertain: ["warning", "Some statements partly matched text"],
   some_not_found: ["warning", "Some statements did not match text"],
   none_found: ["critical", "No statement matched text"],
@@ -93,8 +104,9 @@ const CITATION_TEXT: Record<CitationVerdict, [Tone, string]> = {
   not_applicable: ["neutral", "No citations to check"],
 };
 const ADDRESSES_TEXT: Record<AddressesQuestion, [Tone, string]> = {
-  yes: ["good", "Gives what was asked"],
-  no: ["warning", "May not give what was asked"],
+  // A word check: never shown as a green pass, because it cannot tell that the quote answers.
+  yes: ["info", "Asked words found (wording check)"],
+  no: ["warning", "Some asked words not found"],
   declined: ["neutral", "Says the documents do not give it"],
   not_checked: ["neutral", "Relevance not checked"],
 };

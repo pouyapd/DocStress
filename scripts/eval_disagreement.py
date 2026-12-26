@@ -87,7 +87,7 @@ def main() -> int:
     corpus = build_index(
         dataset,
         build_embedding_provider(settings),
-        ChunkingConfig(settings.chunk_size, settings.chunk_overlap, settings.text_cleanup),
+        ChunkingConfig.from_settings(settings),
         workdir,
         dataset.manifest.name,
     )

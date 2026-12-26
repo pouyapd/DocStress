@@ -23,6 +23,19 @@ export interface DocumentOut {
   source_stored?: boolean | null;
   /** For a ready document: recorded index settings that differ from the current ones (added 2026-11-15). */
   index_differences?: IndexDifference[] | null;
+  /** PDF pages with no text after extraction and OCR; they are not searched (added 2026-12-07). */
+  pages_without_text?: number[] | null;
+  /** Why those pages were not read by OCR, when known (added 2026-12-08). */
+  unsearched_reason?: string | null;
+  /** PDF pages whose text was read by OCR, not extracted from a text layer (added 2026-12-08). */
+  ocr_pages?: number[] | null;
+}
+
+/** GET /whoami: whose documents this key sees, and whether it is the operator key (added 2026-12-07). */
+export interface WhoAmI {
+  tenant: string;
+  role: "admin" | "member";
+  auth_required: boolean;
 }
 
 export interface IndexDifference {
@@ -111,6 +124,8 @@ export interface SourceOut {
   cited: boolean;
   truncated: boolean;
   injection_flags: string[];
+  /** The passage comes from a page read by OCR (absent before 2026-12-08). */
+  ocr?: boolean;
   scores: ChunkScores;
   /** Indices into `claims` of the claims this passage is evidence for (absent before 2026-10-14). */
   supports_claims?: number[];
@@ -215,14 +230,16 @@ export interface ConflictStatementOut {
   /** Absent in recordings made before 2026-10-14's fix. */
   affirms_requirement?: boolean;
   dates: string[];
-  /** disagreement-v3: the document's edition (label and date), for different_versions. */
+  /** disagreement-v3: the document's edition (label and date), for different_versions and different_wording. */
   edition?: string | null;
+  /** different_wording: the words the other version's sentence does not have. */
+  only_here?: string;
   /** disagreement-v3: the normative word ("SHALL", "SHOULD NOT"). */
   requirement?: string | null;
 }
 
 export interface ConflictOut {
-  kind: "conflict" | "different_dates" | "different_versions";
+  kind: "conflict" | "different_dates" | "different_versions" | "different_wording";
   statements: ConflictStatementOut[];
   explanation: string;
   answer_reports: string[];
@@ -232,6 +249,8 @@ export interface AnswerResponse {
   status: AnswerStatus;
   answer: string | null;
   abstention_reason: string | null;
+  /** Why no answer is shown (servers from December 2026 on; absent in recorded answers). */
+  refusal?: Refusal | null;
   grounding: Grounding | null;
   sources: SourceOut[];
   sentences: SentenceOut[];
@@ -296,6 +315,10 @@ export interface SystemStatus {
   environment: string;
   demo_mode: boolean;
   auth_required: boolean;
+  /** Several tenants with their own keys and documents (added 2026-12-07). */
+  multi_tenant?: boolean;
+  /** "full": search and answers by meaning; "light": by shared words (added 2026-12-10). */
+  quality?: "full" | "light";
   database_backend: string;
   embedding: ComponentStatus;
   generation: ComponentStatus;
@@ -475,4 +498,47 @@ export interface EvaluationRun {
   summary: Record<string, Record<string, number>> | null;
   error_message: string | null;
   report?: RetrievalReport | null;
+}
+
+export type RefusalKind = "no_passage" | "terms_not_found" | "low_overlap" | "model_declined" | "withheld_unverified";
+
+export interface Refusal {
+  kind: RefusalKind;
+  message: string;
+  missing_terms: string[];
+  candidate_passages: number;
+  unsearched_pages?: string | null;
+}
+
+export interface ComparedDocument {
+  id: string;
+  title: string;
+  filename: string;
+  sha256: string;
+  pages: number;
+  /** Pages that gave no text: nothing on them was compared (added 2026-12-10). */
+  pages_without_text?: number[];
+}
+
+export interface EditionChange {
+  kind: "added" | "removed" | "modified" | "footnote_number" | "abbreviation" | "numbering";
+  old_text: string;
+  new_text: string;
+  old_pages: number[];
+  new_pages: number[];
+  similarity: number;
+  signals: string[];
+}
+
+export interface EditionComparison {
+  old_document: ComparedDocument;
+  new_document: ComparedDocument;
+  counts: Record<string, number>;
+  unchanged_sentences: number;
+  moved_sentences: number;
+  edition_labels: number;
+  truncated?: boolean;
+  changes: EditionChange[];
+  method: string;
+  limitations: string[];
 }

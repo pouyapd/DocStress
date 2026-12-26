@@ -66,13 +66,34 @@ def expand_paths(raw_paths: list[str]) -> list[Path]:
     return paths
 
 
+def _tenant(value: str) -> str:
+    from groundedai.security.keys import TENANT_RE
+
+    if not TENANT_RE.match(value):
+        raise argparse.ArgumentTypeError(
+            "a tenant name has 1-40 lower-case letters, digits, '-' or '_'"
+        )
+    return value
+
+
+def _tenant_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--tenant",
+        type=_tenant,
+        default="default",
+        help="the tenant whose documents are used (default: the operator's tenant, 'default')",
+    )
+
+
 def cmd_ingest(args: argparse.Namespace) -> int:
     services = _services(get_settings())
     failures = 0
     try:
         for path in expand_paths(args.paths):
             try:
-                row = services.ingestion.ingest_bytes(path.name, None, path.read_bytes())
+                row = services.ingestion.ingest_bytes(
+                    path.name, None, path.read_bytes(), tenant=args.tenant
+                )
             except GroundedAIError as exc:
                 print(f"{path.name}: rejected ({exc.code}) {exc.message}")
                 failures += 1
@@ -145,7 +166,8 @@ def cmd_ask(args: argparse.Namespace) -> int:
                 top_k=args.top_k,
                 retrieval_mode=args.mode,
                 include_diagnostics=args.json,
-            )
+            ),
+            tenant=args.tenant,
         )
     finally:
         services.close()
@@ -170,7 +192,8 @@ def cmd_retrieve(args: argparse.Namespace) -> int:
     services = _services(get_settings())
     try:
         response = services.qa.retrieve(
-            RetrieveRequest(query=args.query, top_k=args.top_k, retrieval_mode=args.mode)
+            RetrieveRequest(query=args.query, top_k=args.top_k, retrieval_mode=args.mode),
+            tenant=args.tenant,
         )
     finally:
         services.close()
@@ -214,7 +237,7 @@ def cmd_eval_generation(args: argparse.Namespace) -> int:
     from groundedai.generation.providers import build_generation_provider
     from groundedai.ingestion.chunking import ChunkingConfig
     from groundedai.retrieval.embeddings import build_embedding_provider
-    from groundedai.retrieval.rerank import CrossEncoderReranker
+    from groundedai.retrieval.rerank import shared_cross_encoder
 
     recorded = None
     base = get_settings()
@@ -240,16 +263,12 @@ def cmd_eval_generation(args: argparse.Namespace) -> int:
             print(f"Differs from the recorded run: {note}", flush=True)
     embedding = build_embedding_provider(settings)
     provider = build_generation_provider(settings)
-    reranker = (
-        CrossEncoderReranker(settings.reranker_model, offline=settings.hf_offline)
-        if args.rerank
-        else None
-    )
+    reranker = shared_cross_encoder(settings, settings.reranker_model) if args.rerank else None
     with tempfile.TemporaryDirectory(prefix="groundedai-gen-", ignore_cleanup_errors=True) as tmp:
         corpus = build_index(
             dataset,
             embedding,
-            ChunkingConfig(settings.chunk_size, settings.chunk_overlap, settings.text_cleanup),
+            ChunkingConfig.from_settings(settings),
             Path(tmp),
             "generation",
             progress=lambda message: print(message, flush=True),
@@ -293,11 +312,26 @@ def cmd_eval_generation(args: argparse.Namespace) -> int:
 
 
 RecordedSettings = tuple[dict[str, Any], dict[str, Any], dict[str, Any]]
-PIPELINE_SETTINGS_BEFORE_THEY_EXISTED: dict[str, Any] = {"claim_detail_check": "off"}
+PIPELINE_SETTINGS_BEFORE_THEY_EXISTED: dict[str, Any] = {
+    "claim_detail_check": "off",
+    "focus_query": False,
+    "search_each_part": False,
+    "collapse_copies": False,
+    "rerank_with_title": False,
+    "complete_passages": False,
+}
 SETTINGS_BEFORE_THEY_EXISTED: dict[str, Any] = {
     "text_cleanup": "v1",
     "extractive_matching": "exact",
     "extractive_relevance": "v1",
+    "pdf_engine": "pypdf",
+    "chunk_boundaries": "line",
+    "model_runtime": "sentence-transformers",
+    "answer_scorer_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "answer_min_score": 0.5,
+    # Before 2026-12-14 lists were cut at 700 characters (items carried after an introduction
+    # at 500).
+    "answer_list_max_chars": 700,
 }
 
 
@@ -363,6 +397,32 @@ def _differences_from_recording(
     return notes
 
 
+def cmd_models(args: argparse.Namespace) -> int:
+    from groundedai.models.download import DownloadError, download_models
+    from groundedai.models.registry import MODELS, missing_files
+
+    settings = get_settings()
+    directory = settings.resolved_models_dir
+    if args.models_command == "status":
+        for spec in MODELS.values():
+            state = "missing" if missing_files(directory, spec) else "ready"
+            print(f"{spec.name:45} {spec.kind:14} {state}")
+        print(f"models directory: {directory}")
+        print(f"quality in use: {settings.quality_in_use} (GROUNDEDAI_QUALITY={settings.quality})")
+        return 0
+    names = args.names or list(MODELS)
+    unknown = [name for name in names if name not in MODELS]
+    if unknown:
+        print(f"unknown model(s): {', '.join(unknown)}; known: {', '.join(MODELS)}")
+        return 2
+    try:
+        download_models([MODELS[name] for name in names], directory)
+    except DownloadError as exc:
+        print(f"download failed: {exc}")
+        return 1
+    return 0
+
+
 def cmd_status(_args: argparse.Namespace) -> int:
     services = _services(get_settings())
     try:
@@ -391,8 +451,16 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("migrate", help="apply database migrations").set_defaults(func=cmd_migrate)
     sub.add_parser("status", help="readiness and provider status").set_defaults(func=cmd_status)
 
+    models = sub.add_parser("models", help="download or check the local ONNX models")
+    models_sub = models.add_subparsers(dest="models_command", required=True)
+    download = models_sub.add_parser("download", help="fetch the pinned model files once")
+    download.add_argument("names", nargs="*", help="model names (default: all)")
+    models_sub.add_parser("status", help="which models are downloaded")
+    models.set_defaults(func=cmd_models)
+
     ingest = sub.add_parser("ingest", help="ingest files or directories synchronously")
     ingest.add_argument("paths", nargs="+")
+    _tenant_argument(ingest)
     ingest.set_defaults(func=cmd_ingest)
 
     reindex = sub.add_parser(
@@ -406,6 +474,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask.add_argument("--top-k", type=int, default=None)
     ask.add_argument("--mode", choices=["lexical", "dense", "hybrid"], default=None)
     ask.add_argument("--json", action="store_true")
+    _tenant_argument(ask)
     ask.set_defaults(func=cmd_ask)
 
     retrieve = sub.add_parser("retrieve", help="inspect retrieval for a query")
@@ -413,6 +482,7 @@ def build_parser() -> argparse.ArgumentParser:
     retrieve.add_argument("--top-k", type=int, default=None)
     retrieve.add_argument("--mode", choices=["lexical", "dense", "hybrid"], default=None)
     retrieve.add_argument("--json", action="store_true")
+    _tenant_argument(retrieve)
     retrieve.set_defaults(func=cmd_retrieve)
 
     evaluate = sub.add_parser("eval", help="offline evaluation")

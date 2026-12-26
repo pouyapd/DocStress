@@ -6,6 +6,7 @@ Run with ``uvicorn groundedai.main:create_app --factory`` (see README).
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,6 +18,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from groundedai import __version__
+from groundedai.api.browser_guard import BrowserGuardMiddleware
 from groundedai.api.errors import register_exception_handlers
 from groundedai.api.routes import documents, evaluation, health, metrics, query
 from groundedai.core.config import Settings, get_settings
@@ -66,6 +68,8 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
                 "recovered_documents": recovered,
             },
         )
+        if active.has_models_to_load:  # none in the browser demo, which cannot start threads
+            threading.Thread(target=active.load_models, name="load-models", daemon=True).start()
         try:
             yield
         finally:
@@ -90,6 +94,12 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     )
     app.add_middleware(
         BodySizeLimitMiddleware, max_bytes=settings.max_upload_bytes + MULTIPART_OVERHEAD_BYTES
+    )
+    app.add_middleware(
+        BrowserGuardMiddleware,
+        allowed_origins=settings.cors_origins,
+        trusted_hosts=settings.trusted_hosts,
+        check_host=not (settings.auth_enabled or settings.multi_tenant),
     )
     app.add_middleware(RequestContextMiddleware, metrics=registry)
     register_exception_handlers(app)

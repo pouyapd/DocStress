@@ -49,18 +49,32 @@ from groundedai.generation.claims import ClaimReport, EvidenceSource, check_clai
 from groundedai.generation.conflicts import find_figure_conflicts
 from groundedai.generation.context import AssembledContext, assemble_context, format_documents
 from groundedai.generation.disagreement import Disagreement, find_disagreements
+from groundedai.generation.disagreement_v3 import edition_wording
 from groundedai.generation.prompts import answer_prompt, format_notes
 from groundedai.generation.providers import GenerationProvider, translate_provider_error
 from groundedai.generation.relevance import question_relevance
 from groundedai.generation.safety import detect_injection
+from groundedai.generation.semantic_answer import other_act, words_as_asked
 from groundedai.generation.versions import Edition, edition_of, families, same_family
 from groundedai.ingestion.chunking import page_at
+from groundedai.models.onnx_models import questions
 from groundedai.observability.metrics import MetricsRegistry
 from groundedai.persistence.db import session_scope
 from groundedai.persistence.models import ChunkRow, DocumentRow, DocumentStatus, QueryEventRow
-from groundedai.persistence.repositories import DocumentRepository, QueryEventRepository
+from groundedai.persistence.repositories import (
+    ChunkRepository,
+    DocumentRepository,
+    QueryEventRepository,
+)
 from groundedai.retrieval.engine import RetrievalEngine
-from groundedai.retrieval.types import RetrievalDiagnostics, RetrievalRequest, RetrievedChunk
+from groundedai.retrieval.passages import complete_passage, joined, only_footnotes
+from groundedai.retrieval.references import without_references
+from groundedai.retrieval.types import (
+    ChunkScores,
+    RetrievalDiagnostics,
+    RetrievalRequest,
+    RetrievedChunk,
+)
 from groundedai.schemas.query import (
     AnswerResponse,
     AnswerStatus,
@@ -72,6 +86,8 @@ from groundedai.schemas.query import (
     EvidenceOut,
     ProviderOut,
     QueryRequest,
+    RefusalKind,
+    RefusalOut,
     RelevanceOut,
     RetrievalDiagnosticsOut,
     RetrievedChunkOut,
@@ -83,6 +99,7 @@ from groundedai.schemas.query import (
     UsageOut,
     VerificationOut,
 )
+from groundedai.security.keys import DEFAULT_TENANT
 
 logger = logging.getLogger(__name__)
 # disagreement-v3: passages added for an edition that retrieval left out
@@ -106,6 +123,43 @@ class ProviderDescriptor:
     name: str
     model: str
     is_llm: bool
+
+
+def _quoted(words: Sequence[str]) -> str:
+    return ", ".join(f'"{word}"' for word in words)
+
+
+def refusal_out(
+    kind: RefusalKind, missing: Sequence[str] = (), passages: int = 0, by_meaning: bool = False
+) -> RefusalOut:
+    """The reader-facing reason for a refusal; each kind asks for a different next step.
+    ``by_meaning``: the answer sentences were chosen by meaning, not by shared words."""
+    listed = (
+        f" The {passages} passage(s) found are listed below: check whether one answers the "
+        "question in other words."
+        if passages
+        else ""
+    )
+    messages: dict[str, str] = {
+        "no_passage": "No passage in the searched documents matched the question. Check the "
+        "document selection, or ask with the words the documents use.",
+        "terms_not_found": "Passages on the subject were found, but none of them mentions "
+        f"{_quoted(missing)}, which the question asks about, so no answer is given.{listed} "
+        "Asking with the document's own term may find it.",
+        "low_overlap": (
+            "Passages on the subject were found, but none of their sentences answers the "
+            f"question.{listed}"
+            if by_meaning
+            else "Passages were found, but no sentence in them covers enough of the question to "
+            f"be quoted as an answer.{listed}"
+        ),
+        "model_declined": f"The model said the passages found do not answer the question.{listed}",
+        "withheld_unverified": "An answer was produced, but none of its statements was found in "
+        f"the passages, so it is not shown as an answer.{listed}",
+    }
+    return RefusalOut(
+        kind=kind, message=messages[kind], missing_terms=list(missing), candidate_passages=passages
+    )
 
 
 def describe_configured_provider(settings: Settings) -> ProviderDescriptor:
@@ -297,6 +351,7 @@ def conflicts_out(
                     revision_dates=list(statement.revision_dates),
                     edition=statement.edition,
                     requirement=statement.modal,
+                    only_here=statement.only_here,
                 )
             )
             if any(figure_present(value, answer_figures) for value in statement.values):
@@ -347,6 +402,49 @@ def one_sided_warnings(conflicts: Sequence[ConflictOut]) -> list[str]:
     return warnings
 
 
+def complete_passages(session: Session, chunks: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
+    """The chunks, each extended where it cuts a list or a sentence (retrieval.passages)."""
+    rows = ChunkRepository(session).neighbours(
+        [(chunk.document_id, chunk.chunk_index + step) for chunk in chunks for step in (-1, 0, 1)]
+    )
+
+    def neighbour(chunk: RetrievedChunk, index: int) -> RetrievedChunk | None:
+        row = rows.get((chunk.document_id, index))
+        if row is None:
+            return None
+        return RetrievedChunk(
+            chunk_id=row.id,
+            document_id=row.document_id,
+            document_title=chunk.document_title,
+            chunk_index=row.chunk_index,
+            text=row.text,
+            char_start=row.char_start,
+            char_end=row.char_end,
+            page_start=row.page_start,
+            page_end=row.page_end,
+            scores=ChunkScores(),
+            page_breaks=row.page_breaks,
+        )
+
+    def before(chunk: RetrievedChunk) -> RetrievedChunk | None:
+        previous = neighbour(chunk, chunk.chunk_index - 1)
+        if previous is not None and only_footnotes(previous.text):
+            # The footnotes of a page stand between the list and the rest of its items.
+            earlier = neighbour(chunk, chunk.chunk_index - 2)
+            return joined(earlier, previous) if earlier is not None else previous
+        return previous
+
+    def after(chunk: RetrievedChunk) -> RetrievedChunk | None:
+        following = neighbour(chunk, chunk.chunk_index + 1)
+        if following is not None and only_footnotes(following.text):
+            # The footnotes of a page stand between a list and its items on the next page.
+            later = neighbour(chunk, chunk.chunk_index + 2)
+            return joined(following, later) if later is not None else following
+        return following
+
+    return [complete_passage(chunk, before(chunk), after(chunk)) for chunk in chunks]
+
+
 class QAService:
     def __init__(
         self,
@@ -386,9 +484,11 @@ class QAService:
         rerank: bool | None = None,
         fusion: str | None = None,
         alpha: float | None = None,
+        tenant: str = DEFAULT_TENANT,
     ) -> RetrievalRequest:
         settings = self.settings
         return RetrievalRequest(
+            tenant=tenant,
             query=query,
             mode=(mode or settings.retrieval_mode),  # type: ignore[arg-type]
             top_k=top_k or settings.top_k,
@@ -399,6 +499,10 @@ class QAService:
             rrf_k=settings.rrf_k,
             use_reranker=(settings.reranker != "none") if rerank is None else rerank,
             rerank_candidates=settings.rerank_candidates,
+            focus_query=settings.focus_query,
+            search_each_part=settings.search_each_part,
+            collapse_copies=settings.collapse_copies,
+            rerank_with_title=settings.rerank_with_title,
         )
 
     def document_editions(
@@ -428,11 +532,12 @@ class QAService:
         if request.document_ids:
             candidates = set(request.document_ids)
         else:
-            ready = session.execute(
-                select(DocumentRow.id, DocumentRow.title).where(
-                    DocumentRow.status == DocumentStatus.READY
-                )
-            ).all()
+            query = select(DocumentRow.id, DocumentRow.title).where(
+                DocumentRow.status == DocumentStatus.READY
+            )
+            if request.tenant is not None:
+                query = query.where(DocumentRow.tenant_id == request.tenant)
+            ready = session.execute(query).all()
             by_title = {str(row.id): edition_of(str(row.id), row.title) for row in ready}
             candidates = set(present) | {
                 doc
@@ -479,15 +584,62 @@ class QAService:
         return question
 
     @staticmethod
-    def _check_documents(session: Session, document_ids: Sequence[str] | None) -> None:
+    def _check_documents(session: Session, document_ids: Sequence[str] | None, tenant: str) -> None:
+        """Every requested document must exist in the caller's tenant. Another tenant's
+        document is reported as unknown, exactly like an id that does not exist."""
         if not document_ids:
             return
-        missing = set(document_ids) - DocumentRepository(session).existing_ids(document_ids)
+        missing = set(document_ids) - DocumentRepository(session, tenant).existing_ids(document_ids)
         if missing:
             raise NotFound("Unknown document id(s).", details={"missing": sorted(missing)})
 
+    def unsearched_pages_note(
+        self, tenant: str | None, document_ids: Sequence[str] | None
+    ) -> str | None:
+        """A warning naming the pages of the documents in scope that have no text (no text
+        layer, and OCR off, unavailable or unable to read them reliably), with the reason.
+
+        Those pages are never searched, so a refusal does not mean the documents lack the
+        answer. None when every page in scope has text (or nothing was recorded).
+        """
+        query = select(
+            DocumentRow.title, DocumentRow.pages_without_text, DocumentRow.unsearched_reason
+        ).where(
+            DocumentRow.status == DocumentStatus.READY,
+            DocumentRow.pages_without_text.is_not(None),
+        )
+        if tenant is not None:
+            query = query.where(DocumentRow.tenant_id == tenant)
+        if document_ids:
+            query = query.where(DocumentRow.id.in_(list(document_ids)))
+        with session_scope(self.session_factory) as session:
+            found = [
+                (str(title), list(pages), reason)
+                for title, pages, reason in session.execute(query)
+                if pages
+            ]
+        if not found:
+            return None
+        rows = [(title, pages) for title, pages, _ in found]
+        reasons = sorted({reason for _, _, reason in found if reason})
+        total = sum(len(pages) for _, pages in rows)
+        shown = "; ".join(
+            f'"{title}" ({_page_list(pages)})' for title, pages in sorted(rows)[:MAX_NOTE_DOCUMENTS]
+        )
+        more = (
+            f"; and {len(rows) - MAX_NOTE_DOCUMENTS} more" if len(rows) > MAX_NOTE_DOCUMENTS else ""
+        )
+        why = f" {' '.join(reasons)}" if reasons else ""
+        return (
+            f"{total} page(s) in the documents searched have no text (scanned images that OCR "
+            f"did not read, figures or blank pages) and could not be searched: {shown}{more}. "
+            f"The answer may be on those pages.{why}"
+        )
+
     # --------------------------------------------------------------- retrieval
-    def retrieve(self, request: RetrieveRequest) -> RetrieveResponse:
+    def retrieve(
+        self, request: RetrieveRequest, *, tenant: str = DEFAULT_TENANT
+    ) -> RetrieveResponse:
         query = self._validate_question(request.query)
         retrieval_request = self.build_retrieval_request(
             query,
@@ -497,9 +649,10 @@ class QAService:
             rerank=request.rerank,
             fusion=request.fusion,
             alpha=request.alpha,
+            tenant=tenant,
         )
         with session_scope(self.session_factory) as session:
-            self._check_documents(session, request.document_ids)
+            self._check_documents(session, request.document_ids, tenant)
             result = self.retrieval_engine.retrieve(session, retrieval_request)
         self.metrics.observe("retrieval_latency", result.diagnostics.timings_ms["total_ms"])
         return RetrieveResponse(
@@ -521,7 +674,7 @@ class QAService:
         )
 
     # ------------------------------------------------------------------ answer
-    def answer(self, request: QueryRequest) -> AnswerResponse:
+    def answer(self, request: QueryRequest, *, tenant: str = DEFAULT_TENANT) -> AnswerResponse:
         started = perf_counter()
         descriptor = describe_configured_provider(self.settings)
         event: dict[str, Any] = {
@@ -532,7 +685,14 @@ class QAService:
             "retrieval_mode": request.retrieval_mode or self.settings.retrieval_mode,
         }
         try:
-            response = self._answer(request, descriptor, started)
+            with questions.answering():
+                response = self._answer(request, descriptor, started, tenant)
+            if response.status == "insufficient_evidence":
+                note = self.unsearched_pages_note(tenant, request.document_ids)
+                if note:
+                    response.warnings.append(note)
+                    if response.refusal is not None:
+                        response.refusal.unsearched_pages = note
         except GroundedAIError as exc:
             event["error_code"] = exc.code
             event["total_ms"] = (perf_counter() - started) * 1000
@@ -574,7 +734,7 @@ class QAService:
         return response
 
     def _answer(
-        self, request: QueryRequest, descriptor: ProviderDescriptor, started: float
+        self, request: QueryRequest, descriptor: ProviderDescriptor, started: float, tenant: str
     ) -> AnswerResponse:
         question = self._validate_question(request.question)
         retrieval_request = self.build_retrieval_request(
@@ -583,9 +743,10 @@ class QAService:
             mode=request.retrieval_mode,
             document_ids=request.document_ids,
             rerank=request.rerank,
+            tenant=tenant,
         )
         with session_scope(self.session_factory) as session:
-            self._check_documents(session, request.document_ids)
+            self._check_documents(session, request.document_ids, tenant)
             retrieval = self.retrieval_engine.retrieve(session, retrieval_request)
         retrieval_ms = retrieval.diagnostics.timings_ms.get("total_ms")
         diagnostics = (
@@ -610,6 +771,9 @@ class QAService:
                 chunks, editions = self.ensure_editions_retrieved(
                     session, retrieval_request, chunks
                 )
+        if self.settings.complete_passages:
+            with session_scope(self.session_factory) as session:
+                chunks = complete_passages(session, chunks)
         context = assemble_context(
             chunks, self.settings.max_context_chars, self.settings.prompt_version
         )
@@ -658,6 +822,10 @@ class QAService:
         message = self._invoke(provider, question, context, notes)
         generation_ms = (perf_counter() - generation_started) * 1000
 
+        metadata = getattr(message, "response_metadata", None) or {}
+        by_meaning = not provider.is_llm and self.settings.extractive_relevance == "v5"
+        for part in metadata.get("unanswered_parts") or []:
+            warnings.append(f'No passage answers this part of the question: "{part}"')
         raw = _message_text(message)
         usage = _usage(message, provider)
         provider_out = ProviderOut(name=provider.name, model=provider.model, is_llm=provider.is_llm)
@@ -741,6 +909,11 @@ class QAService:
         claims = claims_out(report, context) if report else []
         if report:
             warnings.extend(verification_warnings(report))
+        if report and self.settings.conflict_check == "disagreement-v3":
+            quoted = [(quote.label, quote.quote) for c in report.claims for quote in c.evidence]
+            wording = edition_wording(quoted, context.sources, editions, disagreements)
+            warnings.extend(disagreement.explanation() for disagreement in wording)
+            disagreements = [*disagreements, *wording]
         conflicts = conflicts_out(
             disagreements, context, None if parsed.is_abstention else parsed.text
         )
@@ -759,24 +932,44 @@ class QAService:
             if report.version == "claims-v2"
             else report.verdict == "unverified"
         )
+        titles = sorted({block.chunk.document_title for block in context.sources})
+        # The number of a searched document says where to look, not what is asked.
+        asked_for = without_references(question, titles) if by_meaning else question
         relevance = question_relevance(
-            question,
-            sorted({block.chunk.document_title for block in context.sources}),
+            asked_for,
+            titles,
             [block.text for block in context.sources],
+            version="v4"
+            if self.settings.extractive_relevance in ("v4", "v5")
+            else "v3"
+            if self.settings.extractive_relevance == "v3"
+            else "v2",
         )
+        unmatched = list(dict.fromkeys(words_as_asked(question, relevance.unmatched)))
         relevance_out = RelevanceOut(
             asked=sorted(relevance.asked),
-            unmatched=list(relevance.unmatched),
+            unmatched=unmatched,
             answer_coverage=round(relevance.coverage(parsed.text), 3)
             if not parsed.is_abstention
             else None,
         )
-        if relevance.unmatched and not parsed.is_abstention:
-            missing = ", ".join(f'"{word}"' for word in relevance.unmatched)
+        if relevance.unmatched and not parsed.is_abstention and by_meaning:
+            # Other words for the same thing are expected here, so this is a hint to check, not
+            # a sign of a wrong answer.
             warnings.append(
-                f"The retrieved passages do not mention {missing}, which the question asks "
-                "about. The answer may not address the question, even where its statements "
-                "match the passages."
+                f"The answer was chosen by meaning: the passages do not use {_quoted(unmatched)} "
+                "from the question. Check that the quoted sentences are about the same thing."
+            )
+        elif relevance.unmatched and not parsed.is_abstention:
+            warnings.append(
+                f"The retrieved passages do not mention {_quoted(unmatched)}, which the "
+                "question asks about. The answer may not address the question, even where its "
+                "statements match the passages."
+            )
+        if by_meaning and not parsed.is_abstention and (acts := other_act(question, parsed.text)):
+            warnings.append(
+                f'The question is about "{acts[0]}", but the quoted text speaks of "{acts[1]}". '
+                "These are different acts: the quote may not answer the question."
             )
         checks_run = ["citation_labels", "relevance"]
         if report is not None:
@@ -784,17 +977,30 @@ class QAService:
             if self.settings.claim_detail_check_enabled:
                 checks_run.append("added_details")
         checks_run.append("disagreement")
+        refusal: RefusalOut | None = None
+        if parsed.is_abstention:
+            missing_terms = (metadata.get("missing_terms") or []) if by_meaning else unmatched
+            kind: RefusalKind
+            if provider.is_llm:
+                kind = "model_declined"
+            elif missing_terms:
+                kind = "terms_not_found"
+            else:
+                kind = "low_overlap"
+            refusal = refusal_out(kind, missing_terms, len(context.sources), by_meaning)
         if nothing_found and self.settings.unverified_answers == "withhold":
             status, answer, unverified_answer = "insufficient_evidence", None, parsed.text
             abstention_reason = (
                 "No statement in the model's answer could be matched to the retrieved passages, "
                 "so it was withheld."
             )
+            refusal = refusal_out("withheld_unverified", (), len(context.sources))
 
         return AnswerResponse(
             status=status,
             answer=answer,
             abstention_reason=abstention_reason,
+            refusal=refusal,
             grounding=parsed.grounding,
             sources=self._sources(context, injection_flags, parsed, question, claims),
             sentences=[
@@ -905,10 +1111,15 @@ class QAService:
             for sentence in parsed.sentences:
                 for label in sentence.labels:
                     cited_by.setdefault(label, []).append(sentence.text)
+        ocr_pages = self._ocr_pages({block.chunk.document_id for block in context.sources})
         sources = []
         for block in context.sources:
             reference = " ".join(cited_by.get(block.label, [])) or question
             chunk = block.chunk
+            read_by_ocr = chunk.page_start is not None and any(
+                page in ocr_pages.get(chunk.document_id, ())
+                for page in range(chunk.page_start, (chunk.page_end or chunk.page_start) + 1)
+            )
             sources.append(
                 SourceOut(
                     label=block.label,
@@ -917,6 +1128,7 @@ class QAService:
                     document_title=chunk.document_title,
                     page_start=chunk.page_start,
                     page_end=chunk.page_end,
+                    char_start=chunk.char_start,
                     excerpt=best_excerpt(block.text, reference),
                     text=block.text,
                     cited=block.label in cited_by,
@@ -924,9 +1136,24 @@ class QAService:
                     injection_flags=injection_flags.get(block.label, []),
                     scores=scores_out(chunk),
                     supports_claims=supports.get(block.label, []),
+                    ocr=read_by_ocr,
                 )
             )
         return sources
+
+    def _ocr_pages(self, document_ids: set[str]) -> dict[str, set[int]]:
+        """Pages read by OCR, by document (only documents that have some)."""
+        if not document_ids:
+            return {}
+        query = select(DocumentRow.id, DocumentRow.ocr_pages).where(
+            DocumentRow.id.in_(sorted(document_ids)), DocumentRow.ocr_pages.is_not(None)
+        )
+        with session_scope(self.session_factory) as session:
+            return {
+                str(document_id): set(pages)
+                for document_id, pages in session.execute(query)
+                if pages
+            }
 
     def _abstention(
         self,
@@ -941,6 +1168,7 @@ class QAService:
             status="insufficient_evidence",
             answer=None,
             abstention_reason=reason,
+            refusal=refusal_out("no_passage"),
             sources=[],
             sentences=[],
             citation_check=CitationCheckOut(
@@ -994,6 +1222,28 @@ class QAService:
                 )
         except Exception:  # metrics must never break answering
             logger.warning("query_event_not_recorded", exc_info=True)
+
+
+MAX_NOTE_DOCUMENTS = 5
+MAX_NOTE_PAGES = 12
+
+
+def _page_list(pages: Sequence[int]) -> str:
+    """'page 4', 'pages 2, 5-7' (runs collapsed), shortened after MAX_NOTE_PAGES entries."""
+    ordered = sorted(set(pages))
+    runs: list[str] = []
+    start = previous = ordered[0]
+    for page in [*ordered[1:], None]:
+        if page is not None and page == previous + 1:
+            previous = page
+            continue
+        runs.append(str(start) if start == previous else f"{start}-{previous}")
+        if page is not None:
+            start = previous = page
+    label = "page" if len(ordered) == 1 else "pages"
+    if len(runs) > MAX_NOTE_PAGES:
+        return f"{label} {', '.join(runs[:MAX_NOTE_PAGES])}, ..."
+    return f"{label} {', '.join(runs)}"
 
 
 def _message_text(message: AIMessage) -> str:

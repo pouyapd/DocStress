@@ -2,14 +2,33 @@ import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEven
 
 import { ApiError } from "../api/client";
 import type { ChunkOut, DocumentOut, Page } from "../api/types";
-import { DocumentStatusBadge } from "../components/Badge";
+import { Badge, DocumentStatusBadge } from "../components/Badge";
 import { Banner, EmptyState, Loading } from "../components/Banner";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { differenceText, ReindexPanel } from "../components/ReindexPanel";
 import { useApp } from "../context";
-import { formatBytes, formatDate, pageRange } from "../lib/format";
+import { openDocument } from "../lib/files";
+import { formatBytes, formatDate, pageList, pageRange } from "../lib/format";
 
 const PAGE_SIZE = 20;
+
+type UploadState = "waiting" | "uploading" | "uploaded" | "refused" | "failed";
+
+interface QueuedFile {
+  file: File;
+  state: UploadState;
+  message?: string;
+}
+
+const UPLOAD_STATES: Record<UploadState, { tone: "neutral" | "info" | "good" | "critical"; label: string }> = {
+  waiting: { tone: "neutral", label: "Ready to upload" },
+  uploading: { tone: "info", label: "Uploading" },
+  uploaded: { tone: "good", label: "Uploaded" },
+  refused: { tone: "critical", label: "Not uploaded" },
+  failed: { tone: "critical", label: "Failed" },
+};
+// The server asks to wait when uploads come too fast; a longer wait is reported instead.
+const MAX_WAIT_S = 70;
 
 export function validateFile(file: File, allowed: string[], maxBytes: number): string | null {
   const extension = file.name.includes(".") ? `.${file.name.split(".").pop()?.toLowerCase()}` : "";
@@ -20,15 +39,13 @@ export function validateFile(file: File, allowed: string[], maxBytes: number): s
 }
 
 export function DocumentsPage() {
-  const { api, status, askAbout } = useApp();
+  const { api, status, askAbout, whoami } = useApp();
   const readOnly = api.mode === "static-demo";
   const [page, setPage] = useState<Page<DocumentOut> | null>(null);
   const [offset, setOffset] = useState(0);
   const [loadError, setLoadError] = useState<unknown>(null);
-  const [file, setFile] = useState<File | null>(null);
+  const [queue, setQueue] = useState<QueuedFile[]>([]);
   const [title, setTitle] = useState("");
-  const [uploadError, setUploadError] = useState<unknown>(null);
-  const [validation, setValidation] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [openChunks, setOpenChunks] = useState<{ id: string; chunks: ChunkOut[]; total: number } | null>(null);
@@ -64,29 +81,53 @@ export function DocumentsPage() {
     return () => window.clearInterval(timer);
   }, [busy, load]);
 
-  function choose(selected: File | null) {
-    setUploadError(null);
-    setFile(selected);
-    setValidation(selected ? validateFile(selected, allowed, maxBytes) : null);
+  function choose(selected: FileList | null) {
+    if (uploading || !selected || selected.length === 0) return;
+    setQueue(
+      [...selected].map((file) => {
+        const problem = validateFile(file, allowed, maxBytes);
+        return problem ? { file, state: "refused", message: problem } : { file, state: "waiting" };
+      }),
+    );
+    setTitle("");
+    if (inputRef.current) inputRef.current.value = "";
   }
 
+  const toUpload = queue.filter((item) => item.state === "waiting" || item.state === "failed").length;
+
+  /** One file after the other: each has its own result, and one refused file stops no other. */
   async function onUpload(event: FormEvent) {
     event.preventDefault();
-    if (!file || validation) return;
+    if (uploading || toUpload === 0) return;
     setUploading(true);
-    setUploadError(null);
-    try {
-      await api.uploadDocument(file, title.trim() || undefined);
-      setFile(null);
-      setTitle("");
-      if (inputRef.current) inputRef.current.value = "";
-      setOffset(0);
-      load();
-    } catch (error) {
-      setUploadError(error);
-    } finally {
-      setUploading(false);
+    const set = (file: File, change: Partial<QueuedFile>) =>
+      setQueue((current) => current.map((item) => (item.file === file ? { ...item, message: undefined, ...change } : item)));
+    for (const { file, state } of queue) {
+      if (state !== "waiting" && state !== "failed") continue;
+      set(file, { state: "uploading" });
+      for (;;) {
+        try {
+          await api.uploadDocument(file, queue.length === 1 ? title.trim() || undefined : undefined);
+          set(file, { state: "uploaded" });
+          setOffset(0);
+          load();
+        } catch (error) {
+          const wait = error instanceof ApiError && error.code === "rate_limited" ? error.details["retry_after_s"] : null;
+          if (typeof wait === "number" && wait <= MAX_WAIT_S) {
+            set(file, { state: "uploading", message: `The upload limit is reached; continuing in ${wait} s.` });
+            await new Promise((resolve) => window.setTimeout(resolve, wait * 1000));
+            continue;
+          }
+          const duplicate = error instanceof ApiError && error.code === "duplicate_document";
+          set(file, {
+            state: duplicate ? "refused" : "failed",
+            message: error instanceof Error ? error.message : "The upload failed.",
+          });
+        }
+        break;
+      }
     }
+    setUploading(false);
   }
 
   async function act(action: () => Promise<unknown>) {
@@ -124,7 +165,7 @@ export function DocumentsPage() {
   function onDrop(event: DragEvent) {
     event.preventDefault();
     setDragging(false);
-    choose(event.dataTransfer.files[0] ?? null);
+    choose(event.dataTransfer.files);
   }
 
   return (
@@ -132,8 +173,8 @@ export function DocumentsPage() {
       <div>
         <h1 className="page-title">Documents</h1>
         <p className="page-intro">
-          Upload PDF, plain-text or Markdown files. They are parsed, split into chunks with page numbers, embedded and
-          indexed for lexical and vector search.
+          Upload PDF, plain-text or Markdown files. Their text is read page by page, so that every answer can
+          name the page it comes from. A page that cannot be read is listed with the document.
           {api.mode === "browser"
             ? " In this demo everything happens in your browser: files are processed in this tab, are not uploaded anywhere, and are gone when you close it or reset the demo."
             : ""}
@@ -155,61 +196,79 @@ export function DocumentsPage() {
             onDragLeave={() => setDragging(false)}
             onDrop={onDrop}
           >
-            <p style={{ margin: "0 0 8px" }}>Drag a file here, or</p>
+            <p style={{ margin: "0 0 8px" }}>Drag files here, or</p>
             <label className="btn" htmlFor="file-input">
-              Choose a file
+              Choose files
             </label>
             <input
               id="file-input"
               ref={inputRef}
               className="sr-only"
               type="file"
+              multiple
               accept={allowed.join(",")}
-              onChange={(event) => choose(event.target.files?.[0] ?? null)}
+              onChange={(event) => choose(event.target.files)}
             />
             <p className="small muted" style={{ margin: "8px 0 0" }}>
               {allowed.join(", ")} · up to {formatBytes(maxBytes)}
             </p>
           </div>
-          {file ? (
-            <div className="controls-row" style={{ marginTop: 12 }}>
-              <div className="field" style={{ flex: 1 }}>
-                <span className="small secondary">Selected</span>
-                <span>
-                  {file.name} <span className="muted small">({formatBytes(file.size)})</span>
-                </span>
+          {queue.length > 0 ? (
+            <>
+              <ul className="upload-list" aria-label="Files to upload">
+                {queue.map((item) => (
+                  <li key={`${item.file.name}-${item.file.size}-${item.file.lastModified}`}>
+                    <span className="upload-name">
+                      {item.file.name} <span className="muted small">({formatBytes(item.file.size)})</span>
+                    </span>
+                    <Badge tone={UPLOAD_STATES[item.state].tone}>{UPLOAD_STATES[item.state].label}</Badge>
+                    {item.message ? (
+                      <span
+                        className={item.state === "uploading" ? "small secondary" : "small error-text"}
+                        role={item.state === "uploading" ? "status" : "alert"}
+                      >
+                        {item.message}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              <div className="controls-row" style={{ marginTop: 12 }}>
+                {queue.length === 1 && toUpload === 1 ? (
+                  <div className="field" style={{ flex: 1 }}>
+                    <label htmlFor="doc-title">Title (optional)</label>
+                    <input id="doc-title" type="text" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
+                  </div>
+                ) : null}
+                {toUpload > 0 || uploading ? (
+                  <button type="submit" className="btn btn-primary" disabled={uploading}>
+                    {uploading ? <span className="spinner" /> : null}{" "}
+                    {queue.some((item) => item.state === "failed")
+                      ? "Try again"
+                      : queue.length === 1
+                        ? "Upload"
+                        : `Upload ${toUpload} files`}
+                  </button>
+                ) : null}
+                {!uploading ? (
+                  <button type="button" className="btn" onClick={() => setQueue([])}>
+                    Clear
+                  </button>
+                ) : null}
               </div>
-              <div className="field" style={{ flex: 1 }}>
-                <label htmlFor="doc-title">Title (optional)</label>
-                <input id="doc-title" type="text" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
-              </div>
-              <button type="submit" className="btn btn-primary" disabled={uploading || Boolean(validation)}>
-                {uploading ? <span className="spinner" /> : null} Upload
-              </button>
-            </div>
-          ) : null}
-          {validation ? (
-            <p role="alert" className="small" style={{ color: "var(--critical-ink)", marginBottom: 0 }}>
-              {validation}
-            </p>
-          ) : null}
-          {uploadError ? (
-            <div style={{ marginTop: 12 }}>
-              <ErrorBanner error={uploadError} />
-              {uploadError instanceof ApiError && uploadError.code === "duplicate_document" ? (
-                <p className="small muted">Existing document id: {String(uploadError.details["document_id"] ?? "")}</p>
-              ) : null}
-            </div>
+            </>
           ) : null}
         </form>
       )}
 
       {loadError ? <ErrorBanner error={loadError} onRetry={load} /> : null}
-      <ReindexPanel api={api} reloadToken={reloadToken} readOnly={readOnly} onFinished={load} />
+      {whoami?.role === "admin" ? (
+        <ReindexPanel api={api} reloadToken={reloadToken} readOnly={readOnly} onFinished={load} />
+      ) : null}
 
       <section className="card" aria-labelledby="docs-heading">
         <div className="card-header">
-          <h2 id="docs-heading">Indexed documents</h2>
+          <h2 id="docs-heading">Your documents</h2>
           <span className="small muted">
             {page ? `${page.total} total` : ""} {busy ? "· updating" : ""}
           </span>
@@ -218,30 +277,28 @@ export function DocumentsPage() {
         {page && page.total === 0 ? (
           <EmptyState title="No documents yet">
             <p className="small">
-              Upload a file above (two small sample PDFs are in the repository&apos;s <code>examples/</code> folder), or
-              index the sample corpus from a terminal:
-              <br />
-              <code>groundedai ingest evaluation/datasets/groundedai-synthetic-v1/corpus/*</code>
+              Upload the documents you work with, for example a regulation and the guidance on it. With two editions of
+              one document, the Compare page lists what changed between them.
             </p>
           </EmptyState>
         ) : null}
         {page && page.items.length > 0 ? (
           <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Title</th>
-                  <th>Status</th>
-                  <th className="num">Pages</th>
-                  <th className="num">Chunks</th>
-                  <th className="num">Size</th>
-                  <th>Added</th>
-                  <th>
+            <table className="documents-table" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">Title</th>
+                  <th role="columnheader">Status</th>
+                  <th role="columnheader" className="num">Pages</th>
+                  <th role="columnheader" className="num">Passages</th>
+                  <th role="columnheader" className="num">Size</th>
+                  <th role="columnheader">Added</th>
+                  <th role="columnheader">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {page.items.map((doc) => (
                   <DocumentRow
                     key={doc.id}
@@ -252,9 +309,10 @@ export function DocumentsPage() {
                     onMoreChunks={() => void moreChunks()}
                     onToggleChunks={() => void toggleChunks(doc.id)}
                     onAsk={() => askAbout(doc.id)}
+                    onOpen={api.documentFile ? () => void act(() => openDocument(api, doc.id, null)) : undefined}
                     onReingest={() => void act(() => api.reingestDocument(doc.id))}
                     onDelete={() => {
-                      if (window.confirm(`Delete "${doc.title}" and its chunks?`)) void act(() => api.deleteDocument(doc.id));
+                      if (window.confirm(`Delete "${doc.title}"? The file and its text are removed.`)) void act(() => api.deleteDocument(doc.id));
                     }}
                   />
                 ))}
@@ -288,6 +346,7 @@ function DocumentRow({
   onMoreChunks,
   onToggleChunks,
   onAsk,
+  onOpen,
   onReingest,
   onDelete,
 }: {
@@ -298,19 +357,42 @@ function DocumentRow({
   onMoreChunks: () => void;
   onToggleChunks: () => void;
   onAsk: () => void;
+  /** Absent when the deployment does not hand out originals. */
+  onOpen?: () => void;
   onReingest: () => void;
   onDelete: () => void;
 }) {
   const settled = doc.status === "ready" || doc.status === "failed";
   return (
     <>
-      <tr>
-        <td>
+      <tr role="row">
+        <td role="cell" className="document-name">
           <div style={{ fontWeight: 600 }}>{doc.title}</div>
-          <div className="small muted">{doc.filename}</div>
+          <div className="small muted">
+            {onOpen && doc.source_stored !== false ? (
+              <button type="button" className="btn-link" onClick={onOpen} aria-label={`Open ${doc.filename}`}>
+                {doc.filename}
+              </button>
+            ) : (
+              doc.filename
+            )}
+          </div>
           {doc.index_differences && doc.index_differences.length > 0 ? (
             <div className="small" style={{ color: "var(--warning-ink)" }}>
               Indexed with older settings: {doc.index_differences.map(differenceText).join("; ")}
+            </div>
+          ) : null}
+          {doc.status === "ready" && doc.pages_without_text && doc.pages_without_text.length > 0 ? (
+            <div className="small" style={{ color: "var(--warning-ink)" }}>
+              Not searched: {pageList(doc.pages_without_text)} {doc.pages_without_text.length === 1 ? "has" : "have"} no
+              text (scanned image that OCR did not read, figure or blank page).
+              {doc.unsearched_reason ? ` ${doc.unsearched_reason}` : ""}
+            </div>
+          ) : null}
+          {doc.status === "ready" && doc.ocr_pages && doc.ocr_pages.length > 0 ? (
+            <div className="small muted">
+              Read by OCR: {pageList(doc.ocr_pages)}. Quotes from {doc.ocr_pages.length === 1 ? "this page" : "these pages"} are
+              marked in answers; check them against the page.
             </div>
           ) : null}
           {doc.status === "failed" && doc.error_message ? (
@@ -319,14 +401,14 @@ function DocumentRow({
             </div>
           ) : null}
         </td>
-        <td>
+        <td role="cell">
           <DocumentStatusBadge status={doc.status} />
         </td>
-        <td className="num">{doc.page_count ?? "–"}</td>
-        <td className="num">{doc.chunk_count}</td>
-        <td className="num">{formatBytes(doc.size_bytes)}</td>
-        <td className="small">{formatDate(doc.created_at)}</td>
-        <td style={{ whiteSpace: "nowrap" }}>
+        <td role="cell" className="num" data-label="Pages">{doc.page_count ?? "–"}</td>
+        <td role="cell" className="num" data-label="Passages">{doc.chunk_count}</td>
+        <td role="cell" className="num" data-label="Size">{formatBytes(doc.size_bytes)}</td>
+        <td role="cell" className="small" data-label="Added">{formatDate(doc.created_at)}</td>
+        <td role="cell" className="document-actions">
           {!readOnly ? (
             <>
               <button
@@ -339,16 +421,16 @@ function DocumentRow({
                 Ask
               </button>{" "}
               <button type="button" className="btn btn-small" onClick={onToggleChunks} disabled={doc.status !== "ready"}>
-                {chunks ? "Hide chunks" : "Chunks"}
+                {chunks ? "Hide text" : "Show text"}
               </button>{" "}
               <button
                 type="button"
                 className="btn btn-small"
                 onClick={onReingest}
                 disabled={!settled || doc.source_stored === false}
-                title={doc.source_stored === false ? "The file was not kept; upload it again to retry." : undefined}
+                title={doc.source_stored === false ? "The file was not kept; upload it again to retry." : "Read the file again, for example after an update or a failure"}
               >
-                Re-ingest
+                Read again
               </button>{" "}
               <button type="button" className="btn btn-small btn-danger" onClick={onDelete} disabled={doc.status === "processing"}>
                 Delete
@@ -358,11 +440,11 @@ function DocumentRow({
         </td>
       </tr>
       {chunks ? (
-        <tr>
-          <td colSpan={7}>
+        <tr role="row">
+          <td role="cell" colSpan={7}>
             <div className="source-list">
               <p className="small muted" role="status">
-                Showing {chunks.length} of {chunkTotal} chunks
+                Showing {chunks.length} of {chunkTotal} passages
               </p>
               {chunks.map((chunk) => (
                 <div key={chunk.id} className="source">
@@ -375,7 +457,7 @@ function DocumentRow({
               ))}
               {chunks.length < chunkTotal ? (
                 <button type="button" className="btn btn-small" onClick={onMoreChunks}>
-                  Show more chunks
+                  Show more
                 </button>
               ) : null}
             </div>

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from groundedai import __version__
 from groundedai.core.config import Settings
 from groundedai.core.errors import GroundedAIError
+from groundedai.core.net import network_disclosure
 from groundedai.generation.providers import ProviderStatus, check_generation_provider
 from groundedai.observability.metrics import MetricsRegistry, summarize
 from groundedai.persistence.db import check_connection, session_scope
@@ -102,15 +103,21 @@ class StatusService:
         generation = self.generation_status()
         try:
             provider = self._embedding_provider()
+            detail = (
+                "Deterministic hashing embedder (word overlap only, not semantic)."
+                if provider.provider == "hashing"
+                else "Loaded."
+            )
+            if provider.provider == "ollama":
+                detail += network_disclosure(
+                    settings.ollama_base_url,
+                    "the text of every uploaded document and every question",
+                )
             embedding = ComponentStatusOut(
                 provider=provider.provider,
                 model=provider.model_id,
                 available=True,
-                detail=(
-                    "Deterministic hashing embedder (word overlap only, not semantic)."
-                    if provider.provider == "hashing"
-                    else "Loaded."
-                ),
+                detail=detail,
             )
         except GroundedAIError as exc:
             embedding = ComponentStatusOut(
@@ -130,6 +137,8 @@ class StatusService:
             environment=settings.env.value,
             demo_mode=not generation.is_llm,
             auth_required=settings.auth_enabled,
+            multi_tenant=settings.multi_tenant,
+            quality=settings.quality_in_use,
             database_backend=self.engine.dialect.name,
             embedding=embedding,
             generation=ComponentStatusOut(

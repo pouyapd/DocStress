@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 
 import { ApiError, getStoredApiKey, LiveApi, storeApiKey, type Api } from "./api/client";
 import { StaticDemoApi, type DemoManifest } from "./api/demo";
-import type { SystemStatus } from "./api/types";
+import type { SystemStatus, WhoAmI } from "./api/types";
 import { Banner } from "./components/Banner";
 import { AppContext } from "./context";
 import { AskPage } from "./pages/AskPage";
+import { ComparePage } from "./pages/ComparePage";
 import { DocumentsPage } from "./pages/DocumentsPage";
 import { EvaluationPage } from "./pages/EvaluationPage";
 import { OperationsPage } from "./pages/OperationsPage";
@@ -13,6 +14,7 @@ import { OperationsPage } from "./pages/OperationsPage";
 const TABS = [
   { id: "ask", label: "Ask" },
   { id: "documents", label: "Documents" },
+  { id: "compare", label: "Compare" },
   { id: "evaluation", label: "Evaluation" },
   { id: "operations", label: "Operations" },
 ] as const;
@@ -72,6 +74,7 @@ export function App({ api: injected }: { api?: Api }) {
   const [tab, setTab] = useState<TabId>(tabFromHash);
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [statusError, setStatusError] = useState<ApiError | null>(null);
+  const [whoami, setWhoami] = useState<WhoAmI | null>(null);
   const [manifest, setManifest] = useState<DemoManifest | null>(null);
   const [keyDialog, setKeyDialog] = useState(false);
   const [askScope, setAskScope] = useState("all");
@@ -98,6 +101,11 @@ export function App({ api: injected }: { api?: Api }) {
       .catch((error: unknown) => {
         setStatusError(error instanceof ApiError ? error : new ApiError(0, "unknown", String(error)));
       });
+    // Unknown until a valid key is entered; the pages then treat the caller as a member.
+    api
+      .whoami()
+      .then(setWhoami)
+      .catch(() => setWhoami(null));
   }, [api]);
 
   useEffect(() => {
@@ -116,8 +124,8 @@ export function App({ api: injected }: { api?: Api }) {
   }, []);
 
   const contextValue = useMemo(
-    () => ({ api, status, statusError, refreshStatus, askScope, setAskScope, askAbout, demoVersion, resetDemo }),
-    [api, status, statusError, refreshStatus, askScope, askAbout, demoVersion, resetDemo],
+    () => ({ api, status, statusError, whoami, refreshStatus, askScope, setAskScope, askAbout, demoVersion, resetDemo }),
+    [api, status, statusError, whoami, refreshStatus, askScope, askAbout, demoVersion, resetDemo],
   );
   const needsKey = status?.auth_required === true && !getStoredApiKey();
 
@@ -132,7 +140,7 @@ export function App({ api: injected }: { api?: Api }) {
             <small>grounded answers with checked citations</small>
           </div>
           <nav className="tabs" aria-label="Sections">
-            {TABS.map((item) => (
+            {TABS.filter((item) => item.id !== "compare" || api.compareEditions).map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -148,6 +156,12 @@ export function App({ api: injected }: { api?: Api }) {
             ))}
           </nav>
           <div className="header-actions">
+            {status?.multi_tenant && whoami ? (
+              <span className="small secondary" title="Documents and questions are kept separate for each workspace">
+                Workspace: <strong>{whoami.tenant}</strong>
+                {whoami.role === "admin" ? " (operator)" : ""}
+              </span>
+            ) : null}
             {api.mode !== "live" ? (
               <a className="btn btn-small" href="https://github.com/pouyapd/GroundedAI" rel="noopener">
                 Source on GitHub
@@ -192,6 +206,14 @@ export function App({ api: injected }: { api?: Api }) {
           <AskPage key={demoVersion} active={tab === "ask"} />
         </div>
         {tab === "documents" ? <DocumentsPage key={demoVersion} /> : null}
+        {api.compareEditions ? (
+          // Stays mounted like Ask, so a comparison survives a look at another tab.
+          <div className="page" hidden={tab !== "compare"}>
+            <ComparePage key={demoVersion} active={tab === "compare"} />
+          </div>
+        ) : tab === "compare" ? (
+          <p>Comparing editions needs a GroundedAI server; this demo does not include it.</p>
+        ) : null}
         {tab === "evaluation" ? <EvaluationPage /> : null}
         {tab === "operations" ? <OperationsPage /> : null}
       </main>
@@ -253,10 +275,9 @@ function ModeBanners({
   }
   if (status.demo_mode && api.mode === "live") {
     return (
-      <Banner tone="info" title="Demo generator active (not an LLM)">
-        Answers are built by selecting sentences from the retrieved passages. To use a local language model, set{" "}
-        <code>GROUNDEDAI_GENERATION_PROVIDER=ollama</code> or <code>huggingface-local</code> (see README, “Local
-        inference”).
+      <Banner tone="info" title="Quote-only mode (not an LLM)">
+        Every answer is made of sentences copied word for word from the documents, with their page. Nothing is
+        paraphrased or generated.
       </Banner>
     );
   }

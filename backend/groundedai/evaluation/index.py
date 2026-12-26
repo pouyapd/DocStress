@@ -93,8 +93,9 @@ def build_index(
             max_pages=EVAL_LIMITS.max_pdf_pages,
             max_chars=EVAL_LIMITS.max_document_chars,
             cleanup=chunking.text_cleanup,
+            engine=chunking.pdf_engine,
         )
-        doc_texts[document.key] = join_pages(parsed.pages)[0]
+        doc_texts[document.key] = join_pages(parsed.pages, chunking.text_cleanup)[0]
         if progress:
             progress(f"  indexed {document.key}: {row.chunk_count} chunks")
     index_seconds = perf_counter() - started

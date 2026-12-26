@@ -52,7 +52,30 @@ describe("AnswerView", () => {
       />,
     );
     expect(screen.getByText("Not enough evidence")).toBeInTheDocument();
-    expect(screen.getByText(/do not contain enough evidence/)).toBeInTheDocument();
+    expect(screen.getByText(/No answer is shown/)).toBeInTheDocument();
+    expect(screen.getByText(/No match\./)).toBeInTheDocument();
+  });
+
+  it("says which asked words the passages lack instead of blaming the documents", () => {
+    const message =
+      'Passages on the subject were found, but none of them mentions "deadline", which the question asks about, so no answer is given.';
+    render(
+      <AnswerView
+        response={{
+          ...ANSWER,
+          status: "insufficient_evidence",
+          answer: null,
+          grounding: null,
+          abstention_reason: null,
+          refusal: { kind: "terms_not_found", message, missing_terms: ["deadline"], candidate_passages: 2, unsearched_pages: null },
+          sentences: [],
+          warnings: [],
+        }}
+      />,
+    );
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByText("deadline")).toBeInTheDocument();
+    expect(screen.queryByText(/do not contain enough evidence/)).not.toBeInTheDocument();
   });
 
   it("labels LLM output with provider and model", () => {
@@ -83,7 +106,14 @@ describe("AnswerView", () => {
 
   it("states which retrieval settings produced the answer", () => {
     render(<AnswerView response={ANSWER} askedWith={{ mode: "lexical", topK: 8 }} />);
-    expect(screen.getByText("Lexical (BM25) retrieval · 2 of up to 8 passages used")).toBeInTheDocument();
+    expect(screen.getByText("Lexical (BM25) retrieval · 2 passages used")).toBeInTheDocument();
+  });
+
+  it("says when passages beyond the setting are copies from another edition", () => {
+    render(<AnswerView response={ANSWER} askedWith={{ mode: "hybrid", topK: 1 }} />);
+    expect(
+      screen.getByText(/2 passages used \(1 of them the same text in another edition, listed in addition\)/),
+    ).toBeInTheDocument();
   });
 
   it("expands the full passage on demand", async () => {

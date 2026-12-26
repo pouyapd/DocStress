@@ -38,6 +38,7 @@ from groundedai.evaluation.pdf_fixture import make_pdf  # noqa: E402
 
 BOOT_TIMEOUT_MS = 240_000
 ANSWER_TIMEOUT_MS = 60_000
+ANSWER_CARD = "section.card[aria-labelledby='answer-heading']"
 MODEL_TIMEOUT_MS = 3_600_000
 LLM_ANSWER_TIMEOUT_MS = 600_000
 # Headless Chromium needs these to expose a WebGPU adapter (on Windows through Direct3D 11).
@@ -100,13 +101,13 @@ def _card_shot(page: Any, path: str) -> None:
     """The answer card from a full-page capture, so the sticky header does not cover it."""
     page.evaluate("window.scrollTo(0, 0)")
     page.wait_for_timeout(200)
-    box = page.locator(".card", has=page.locator(".answer-text")).first.bounding_box()
+    box = page.locator(ANSWER_CARD).bounding_box()
     page.screenshot(path=path, full_page=True, clip=box)
 
 
 def _answer_card(page: Any) -> str:
     """The answer card, whether the question was answered or refused."""
-    return str(page.locator(".card", has=page.locator(".answer-text")).first.inner_text())
+    return str(page.locator(ANSWER_CARD).inner_text())
 
 
 def run(page: Any, url: str, checks: Checks, shots: Path | None, work: Path) -> None:
@@ -137,7 +138,7 @@ def run(page: Any, url: str, checks: Checks, shots: Path | None, work: Path) -> 
     checks.check("the quote names its page", "p. 2" in card)
     checks.check(
         "every statement is marked as matching the retrieved text",
-        "All statements matched retrieved text" in text,
+        "Statements found in the passages" in text,
     )
     checks.check("the answer says which generator wrote it", "not an LLM" in card)
     checks.check("the quote does not start with the section heading", "“Tickets" not in card)
@@ -146,10 +147,10 @@ def run(page: Any, url: str, checks: Checks, shots: Path | None, work: Path) -> 
         _card_shot(page, str(shots / "demo-answer-card.png"))
 
     _ask_example(page, "Ferry guide", "How many items can members borrow?")
-    card = str(page.locator("main").inner_text())
+    card = _answer_card(page)
     checks.check(
-        "a question the selected PDF cannot answer is refused",
-        "do not contain enough evidence" in card,
+        "a question the selected PDF cannot answer is refused with the missing words",
+        "Not enough evidence" in card and "Not found in the passages" in card,
     )
     if shots:
         _full_page(page, str(shots / "demo-not-enough-evidence.png"))
@@ -178,7 +179,45 @@ def run(page: Any, url: str, checks: Checks, shots: Path | None, work: Path) -> 
     page.wait_for_selector("text=Passages used as evidence", timeout=ANSWER_TIMEOUT_MS)
     checks.check("the uploaded PDF answers a question", "18 euros" in _answer_card(page))
 
+    # Keeping documents after a reload is the visitor's choice (IndexedDB, off by default).
+    keep = "label.keep-documents input"
+    checks.check("keeping documents in the browser is off by default", not page.is_checked(keep))
+    page.check(keep)
+    page.wait_for_selector("text=Stored in this browser's IndexedDB", timeout=ANSWER_TIMEOUT_MS)
+    # The box is disabled until the first save has finished.
+    page.wait_for_selector(f"{keep}:not([disabled])", timeout=ANSWER_TIMEOUT_MS)
+    page.goto(url)
+    page.wait_for_selector("button.chip-example", timeout=BOOT_TIMEOUT_MS)
+    page.wait_for_function(
+        "document.querySelectorAll('#scope option').length === 4", timeout=BOOT_TIMEOUT_MS
+    )
+    checks.check(
+        "with 'keep documents' on, an uploaded PDF is still there after a reload",
+        "Kestrel Bay" in page.inner_text("#scope") and page.is_checked(keep),
+    )
+    page.select_option("#scope", label="Kestrel Bay Kayak Club - Member Notes")
+    page.fill("#question", "How much does a single kayak cost?")
+    page.click("button[type=submit]:has-text('Ask question')")
+    page.wait_for_selector("text=Passages used as evidence", timeout=ANSWER_TIMEOUT_MS)
+    checks.check("the restored PDF answers a question", "18 euros" in _answer_card(page))
+    page.uncheck(keep)
+    page.wait_for_function(
+        "document.querySelectorAll('#scope option').length === 3", timeout=BOOT_TIMEOUT_MS
+    )
+    page.goto(url)
+    page.wait_for_selector("button.chip-example", timeout=BOOT_TIMEOUT_MS)
+    page.wait_for_function(
+        "document.querySelectorAll('#scope option').length === 3", timeout=BOOT_TIMEOUT_MS
+    )
+    checks.check(
+        "switching it off deletes the stored documents",
+        "Kestrel Bay" not in page.inner_text("#scope") and not page.is_checked(keep),
+    )
+
     page.click("button:has-text('Reset demo')")
+    # The status line shows while the new runtime starts and loads the samples.
+    page.wait_for_selector(".demo-status", timeout=ANSWER_TIMEOUT_MS)
+    page.wait_for_selector(".demo-status", state="detached", timeout=BOOT_TIMEOUT_MS)
     page.wait_for_selector("button.chip-example", timeout=BOOT_TIMEOUT_MS)
     page.wait_for_function(
         "document.querySelectorAll('#scope option').length === 3", timeout=BOOT_TIMEOUT_MS
@@ -256,7 +295,7 @@ def run_llm(page: Any, checks: Checks, shots: Path | None) -> None:
     outcomes = [
         label
         for label in (
-            "All statements matched retrieved text",
+            "Statements found in the passages",
             "Some statements did not match retrieved text",
             "No lexical match in retrieved passages",
             "Not enough evidence",

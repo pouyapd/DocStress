@@ -24,7 +24,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from time import perf_counter
 from typing import Any, Literal
@@ -41,14 +41,15 @@ from groundedai.core.errors import (
     NotFound,
 )
 from groundedai.ingestion.chunking import ChunkingConfig, ChunkSpec, chunk_id_for, chunk_pages
-from groundedai.ingestion.parsers import ParsedDocument, parse_document
+from groundedai.ingestion.parsers import OcrOptions, ParsedDocument, PdfEngine, parse_document
 from groundedai.ingestion.validation import MEDIA_TYPES, document_id_for, validate_upload
 from groundedai.observability.metrics import MetricsRegistry
 from groundedai.persistence.db import session_scope
 from groundedai.persistence.models import ChunkRow, DocumentRow, DocumentStatus, utcnow
 from groundedai.persistence.repositories import ChunkRepository, DocumentRepository
-from groundedai.persistence.storage import FileStore
+from groundedai.persistence.storage import OCR_TEXT_EXTENSION, FileStore
 from groundedai.retrieval.embeddings import EmbeddingProvider
+from groundedai.security.keys import DEFAULT_TENANT
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,7 @@ class IngestionLimits:
     max_upload_bytes: int
     max_pdf_pages: int
     max_document_chars: int
+    max_parse_seconds: float | None = None
 
 
 # How the chunking record names its settings; a record without a key was made with the value
@@ -79,8 +81,15 @@ _SETTING_NAMES = {
     "chunk_overlap": "chunk overlap",
     "splitter": "splitter",
     "version": "chunker version",
+    "text_cleanup_revision": "text clean-up revision",
+    "pdf_engine": "PDF text engine",
+    "boundaries": "chunk boundaries",
 }
-_RECORD_DEFAULTS: dict[str, object] = {"text_cleanup": "v1"}
+_RECORD_DEFAULTS: dict[str, object] = {
+    "text_cleanup": "v1",
+    "pdf_engine": "pypdf",
+    "boundaries": "line",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +163,11 @@ def _chunk_rows(document_id: str, specs: Sequence[ChunkSpec], vectors: Any) -> l
     ]
 
 
+def _ocr_key(options: OcrOptions) -> str:
+    """Which OCR read the stored pages; text from another model or resolution is read again."""
+    return f"{options.engine.name if options.engine else 'none'}@{options.dpi}"
+
+
 class IngestionService:
     def __init__(
         self,
@@ -164,8 +178,11 @@ class IngestionService:
         limits: IngestionLimits,
         metrics: MetricsRegistry | None = None,
         expected_embedding_model: str | None = None,
+        ocr: Callable[[], OcrOptions] | None = None,
     ):
         self.session_factory = session_factory
+        # How scanned PDF pages are read (None: OCR off, as in tests and tools).
+        self._ocr = ocr
         self.file_store = file_store
         self._embedding_provider = embedding_provider
         self.chunking = chunking
@@ -176,14 +193,20 @@ class IngestionService:
 
     # ------------------------------------------------------------------ upload
     def register_upload(
-        self, filename: str, content_type: str | None, data: bytes, *, title: str | None = None
+        self,
+        filename: str,
+        content_type: str | None,
+        data: bytes,
+        *,
+        title: str | None = None,
+        tenant: str = DEFAULT_TENANT,
     ) -> DocumentRow:
         """Validate and store an upload; the document starts as ``pending``."""
         upload = validate_upload(filename, content_type, data, self.limits.max_upload_bytes)
-        document_id = document_id_for(upload.sha256)
+        document_id = document_id_for(upload.sha256, tenant)
         with session_scope(self.session_factory) as session:
-            repository = DocumentRepository(session)
-            existing = repository.get_by_sha256(upload.sha256)
+            repository = DocumentRepository(session, tenant)
+            existing = repository.get_by_sha256(upload.sha256, tenant)
             if existing is not None and existing.status == DocumentStatus.FAILED:
                 # Uploading a file again is the way to retry a failed document.
                 repository.delete(existing)
@@ -195,6 +218,7 @@ class IngestionService:
         self.file_store.save(document_id, upload.extension, upload.data)
         row = DocumentRow(
             id=document_id,
+            tenant_id=tenant,
             title=(title or PurePosixPath(upload.filename).stem)[:300],
             filename=upload.filename,
             media_type=upload.media_type,
@@ -214,10 +238,16 @@ class IngestionService:
         return row
 
     def ingest_bytes(
-        self, filename: str, content_type: str | None, data: bytes, *, title: str | None = None
+        self,
+        filename: str,
+        content_type: str | None,
+        data: bytes,
+        *,
+        title: str | None = None,
+        tenant: str = DEFAULT_TENANT,
     ) -> DocumentRow:
         """Register and process synchronously (CLI and evaluation)."""
-        row = self.register_upload(filename, content_type, data, title=title)
+        row = self.register_upload(filename, content_type, data, title=title, tenant=tenant)
         return self.process(row.id)
 
     # -------------------------------------------------------------- processing
@@ -260,6 +290,7 @@ class IngestionService:
             message = exc.message
             if _unreadable(exc) and not indexed_before:
                 self.file_store.delete(document_id, extension)
+                self.file_store.delete(document_id, OCR_TEXT_EXTENSION)
                 message = f"{message} {FILE_DISCARDED_NOTE}"
             self._mark_failed(document_id, exc.code, message)
         except FileNotFoundError:
@@ -282,7 +313,7 @@ class IngestionService:
                     "duration_ms": round(duration_ms, 1),
                 },
             )
-        return self.get(document_id)
+        return self.get(document_id, tenant=None)
 
     def _mark_failed(self, document_id: str, code: str, message: str) -> None:
         with session_scope(self.session_factory) as session:
@@ -307,7 +338,11 @@ class IngestionService:
             max_pages=self.limits.max_pdf_pages,
             max_chars=self.limits.max_document_chars,
             cleanup=self.chunking.text_cleanup,
+            max_seconds=self.limits.max_parse_seconds,
+            engine=self.chunking.pdf_engine,
+            ocr=self._ocr_options(document_id, extension),
         )
+        self._store_ocr_text(document_id, parsed)
         specs = chunk_pages(parsed.pages, self.chunking)
         if not specs:
             raise EmptyDocument()
@@ -315,12 +350,48 @@ class IngestionService:
         vectors = provider.embed_documents([spec.text for spec in specs])
         return _Built(parsed, specs, vectors, provider.model_id)
 
+    def _ocr_options(self, document_id: str, extension: str) -> OcrOptions:
+        """OCR as configured, with the pages read before for this file (same model and
+        resolution) so they are not read again."""
+        options = self._ocr() if self._ocr else OcrOptions(engine=None)
+        if extension != ".pdf" or not self.file_store.exists(document_id, OCR_TEXT_EXTENSION):
+            return options
+        try:
+            stored = json.loads(self.file_store.load(document_id, OCR_TEXT_EXTENSION))
+            pages = {int(number): str(text) for number, text in stored["pages"].items()}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            logger.warning("ocr_text_unreadable", extra={"document_id": document_id})
+            return options
+        if options.engine is not None and stored.get("key") != _ocr_key(options):
+            return options
+        return replace(options, known=pages)
+
+    def _store_ocr_text(self, document_id: str, parsed: ParsedDocument) -> None:
+        if not parsed.ocr_pages:
+            self.file_store.delete(document_id, OCR_TEXT_EXTENSION)
+            return
+        options = self._ocr() if self._ocr else OcrOptions(engine=None)
+        by_number = {page.number: page.text for page in parsed.pages}
+        record = {
+            "key": _ocr_key(options),
+            "pages": {str(number): by_number[number] for number in parsed.ocr_pages},
+        }
+        self.file_store.save(
+            document_id, OCR_TEXT_EXTENSION, json.dumps(record, ensure_ascii=False).encode()
+        )
+
     def _record_index(
         self, row: DocumentRow, built: _Built, preferred_title: str, original_stem: str
     ) -> None:
         if built.parsed.title and preferred_title == original_stem:
             row.title = built.parsed.title[:300]
         row.page_count = built.parsed.page_count
+        row.pages_without_text = (
+            list(built.parsed.pages_without_text) if built.parsed.page_count is not None else None
+        )
+        pdf = built.parsed.page_count is not None
+        row.ocr_pages = list(built.parsed.ocr_pages) if pdf else None
+        row.unsearched_reason = (built.parsed.ocr_note or None) if row.pages_without_text else None
         row.char_count = built.parsed.char_count
         row.chunk_count = len(built.specs)
         row.embedding_model = built.model_id
@@ -351,6 +422,10 @@ class IngestionService:
             return differences
         recorded: dict[str, object] = {**_RECORD_DEFAULTS, **row.chunking}
         for key in [*current, *(key for key in recorded if key not in current)]:
+            if key == "text_cleanup_revision" and recorded.get("text_cleanup") != current.get(
+                "text_cleanup"
+            ):
+                continue  # the clean-up itself differs; its revision says nothing more
             if recorded.get(key) != current.get(key):
                 differences.append(
                     IndexDifference(
@@ -472,21 +547,60 @@ class IngestionService:
         )
 
     # ------------------------------------------------------------- management
-    def get(self, document_id: str) -> DocumentRow:
+    def get(self, document_id: str, tenant: str | None = DEFAULT_TENANT) -> DocumentRow:
+        """A document of ``tenant`` (None: any tenant; internal use). Another tenant's
+        document is reported as not existing, never as forbidden."""
         with session_scope(self.session_factory) as session:
-            row = DocumentRepository(session).get(document_id)
+            row = DocumentRepository(session, tenant).get(document_id)
             if row is None:
                 raise NotFound(f"Document {document_id} does not exist.")
             return row
+
+    def document_pages(
+        self, document_id: str, tenant: str = DEFAULT_TENANT, engine: PdfEngine | None = None
+    ) -> tuple[DocumentRow, list[tuple[int | None, str]]]:
+        """A ready document of ``tenant`` and the text of each page, read again from its stored
+        file with the current limits and text clean-up (the index keeps passages, not pages).
+        ``engine`` overrides the PDF engine (comparison reads footnote markers with PDFium)."""
+        row = self.get(document_id, tenant)
+        if row.status != DocumentStatus.READY:
+            raise Conflict(
+                f"Document {document_id} is not ready (status: {row.status}).",
+                details={"status": str(row.status)},
+            )
+        extension = _EXTENSION_BY_MEDIA_TYPE[row.media_type]
+        if not self.file_store.exists(row.id, extension):
+            raise Conflict(f"The original file of document {document_id} is no longer stored.")
+        parsed = parse_document(
+            self.file_store.load(row.id, extension),
+            extension,
+            max_pages=self.limits.max_pdf_pages,
+            max_chars=self.limits.max_document_chars,
+            cleanup=self.chunking.text_cleanup,
+            max_seconds=self.limits.max_parse_seconds,
+            engine=engine or self.chunking.pdf_engine,
+            ocr=self._ocr_options(row.id, extension),
+        )
+        return row, [(page.number, page.text) for page in parsed.pages]
+
+    def original_file(
+        self, document_id: str, tenant: str = DEFAULT_TENANT
+    ) -> tuple[DocumentRow, bytes]:
+        """The stored original file of a document of ``tenant``, for opening it at a quoted page."""
+        row = self.get(document_id, tenant)
+        extension = _EXTENSION_BY_MEDIA_TYPE[row.media_type]
+        if not self.file_store.exists(row.id, extension):
+            raise NotFound(f"The original file of document {document_id} is no longer stored.")
+        return row, self.file_store.load(row.id, extension)
 
     def source_stored(self, row: DocumentRow) -> bool:
         """Whether the original file is still stored (re-ingestion needs it)."""
         return self.file_store.exists(row.id, _EXTENSION_BY_MEDIA_TYPE[row.media_type])
 
-    def prepare_reingest(self, document_id: str) -> DocumentRow:
+    def prepare_reingest(self, document_id: str, tenant: str = DEFAULT_TENANT) -> DocumentRow:
         """Reset a document to ``pending`` so it can be processed again."""
         with session_scope(self.session_factory) as session:
-            row = DocumentRepository(session).get(document_id)
+            row = DocumentRepository(session, tenant).get(document_id)
             if row is None:
                 raise NotFound(f"Document {document_id} does not exist.")
             if row.status in (DocumentStatus.PENDING, DocumentStatus.PROCESSING):
@@ -500,9 +614,9 @@ class IngestionService:
             row.updated_at = utcnow()
             return row
 
-    def delete(self, document_id: str) -> None:
+    def delete(self, document_id: str, tenant: str = DEFAULT_TENANT) -> None:
         with session_scope(self.session_factory) as session:
-            repository = DocumentRepository(session)
+            repository = DocumentRepository(session, tenant)
             row = repository.get(document_id)
             if row is None:
                 raise NotFound(f"Document {document_id} does not exist.")
@@ -511,11 +625,13 @@ class IngestionService:
             extension = _EXTENSION_BY_MEDIA_TYPE[row.media_type]
             repository.delete(row)
         self.file_store.delete(document_id, extension)
+        self.file_store.delete(document_id, OCR_TEXT_EXTENSION)
         self.metrics.inc("documents_deleted")
         logger.info("document_deleted", extra={"document_id": document_id})
 
     def recover_interrupted(self) -> int:
         """Mark documents left pending/processing by a previous process as failed."""
+        self.file_store.remove_partial_files()
         with session_scope(self.session_factory) as session:
             ids = DocumentRepository(session).ids_with_status(
                 [DocumentStatus.PENDING, DocumentStatus.PROCESSING]
@@ -524,6 +640,6 @@ class IngestionService:
             self._mark_failed(
                 document_id,
                 "interrupted",
-                "Processing was interrupted by a server restart. Use re-ingest to retry.",
+                "Processing was interrupted by a server restart. Read the document again to retry.",
             )
         return len(ids)

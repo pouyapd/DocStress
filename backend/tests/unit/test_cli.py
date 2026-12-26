@@ -56,6 +56,11 @@ def test_ingest_and_ask_through_the_cli(
         output = capsys.readouterr().out
         assert "[answered]" in output
         assert "DEMO (extractive, not an LLM)" in output
+        # Another tenant does not see the document.
+        assert main(["ask", "What is the hotel limit in capital cities?", "--tenant", "acme"]) == 0
+        assert "[insufficient_evidence]" in capsys.readouterr().out
+        with pytest.raises(SystemExit):
+            main(["ask", "hotel limit", "--tenant", "Not A Tenant"])
     finally:
         get_settings.cache_clear()
 
@@ -86,3 +91,21 @@ def test_reindex_through_the_cli(
         assert "0 of 1 ready document(s)" in capsys.readouterr().out
     finally:
         get_settings.cache_clear()
+
+
+def test_models_status_says_which_quality_is_in_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from groundedai.core.config import get_settings
+
+    monkeypatch.setenv("GROUNDEDAI_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("GROUNDEDAI_MODELS_DIR", str(tmp_path / "no-models"))
+    monkeypatch.delenv("GROUNDEDAI_QUALITY", raising=False)
+    get_settings.cache_clear()
+    try:
+        assert main(["models", "status"]) == 0
+    finally:
+        get_settings.cache_clear()
+    out = capsys.readouterr().out
+    assert "missing" in out
+    assert "quality in use: light (GROUNDEDAI_QUALITY=auto)" in out

@@ -11,6 +11,9 @@ from groundedai.schemas.documents import DocumentId
 RetrievalModeField = Literal["lexical", "dense", "hybrid"]
 FusionField = Literal["rrf", "weighted"]
 AnswerStatus = Literal["answered", "insufficient_evidence", "invalid_output"]
+RefusalKind = Literal[
+    "no_passage", "terms_not_found", "low_overlap", "model_declined", "withheld_unverified"
+]
 
 
 class QueryRequest(BaseModel):
@@ -89,6 +92,11 @@ class SourceOut(BaseModel):
     document_title: str
     page_start: int | None = None
     page_end: int | None = None
+    char_start: int | None = Field(
+        default=None,
+        description="Where the passage starts in the document's text. A passage that cut a list "
+        "or a sentence is extended, so it can start before the chunk it was found as.",
+    )
     excerpt: str = Field(description="Short passage from the source that best matches the answer")
     text: str = Field(description="Text given to the model (may be truncated)")
     cited: bool
@@ -100,6 +108,11 @@ class SourceOut(BaseModel):
     supports_claims: list[int] = Field(
         default_factory=list,
         description="Indices into `claims` of the claims this passage is evidence for",
+    )
+    ocr: bool = Field(
+        default=False,
+        description="The passage comes from a page read by OCR (recognised from the image, "
+        "not extracted from a text layer): check the quote against the page.",
     )
 
 
@@ -187,6 +200,30 @@ class RelevanceOut(BaseModel):
     )
 
 
+class RefusalOut(BaseModel):
+    """Why no answer is shown. The kinds need different actions from the reader."""
+
+    kind: RefusalKind = Field(
+        description="no_passage: nothing in the searched documents matched; terms_not_found: "
+        "passages were found but none mentions some of what the question asks about; "
+        "low_overlap: passages were found but no sentence covers enough of the question; "
+        "model_declined: the model said the passages do not answer; withheld_unverified: an "
+        "answer was produced but none of its statements was found in the passages"
+    )
+    message: str = Field(description="What happened and what the reader can do, in plain words")
+    missing_terms: list[str] = Field(
+        default_factory=list, description="Asked words that no retrieved passage contains"
+    )
+    candidate_passages: int = Field(
+        default=0, description="Retrieved passages listed with the refusal, for checking by hand"
+    )
+    unsearched_pages: str | None = Field(
+        default=None,
+        description="Pages of the searched documents without extractable text (no OCR), which "
+        "may hold the answer",
+    )
+
+
 class VerificationOut(BaseModel):
     verdict: VerdictField
     claims: int
@@ -255,7 +292,11 @@ class ConflictStatementOut(BaseModel):
     edition: str | None = Field(
         default=None,
         description="disagreement-v3: the document's edition (label and date) for "
-        "different_versions",
+        "different_versions and different_wording",
+    )
+    only_here: str = Field(
+        default="",
+        description="different_wording: the words the other version's sentence does not have",
     )
     requirement: str | None = Field(
         default=None, description='disagreement-v3: its normative word ("SHALL", "SHOULD NOT")'
@@ -263,12 +304,13 @@ class ConflictStatementOut(BaseModel):
 
 
 class ConflictOut(BaseModel):
-    kind: Literal["conflict", "different_dates", "different_versions"] = Field(
+    kind: Literal["conflict", "different_dates", "different_versions", "different_wording"] = Field(
         description=(
             "conflict: different values with nothing that separates them, or a requirement and "
             "its denial; different_dates: different values that apply to different dates; "
             "different_versions: two versions of the same document state different values or "
-            "requirements (disagreement-v3)"
+            "requirements (disagreement-v3); different_wording: a sentence the answer quotes is "
+            "worded differently in another version of the document, which may or may not matter"
         )
     )
     statements: list[ConflictStatementOut]
@@ -311,6 +353,9 @@ class AnswerResponse(BaseModel):
     status: AnswerStatus
     answer: str | None = Field(description="Answer text with [S#] citation markers")
     abstention_reason: str | None = None
+    refusal: RefusalOut | None = Field(
+        default=None, description="Why no answer is shown (only when status is not answered)"
+    )
     grounding: Literal["grounded", "partially_grounded", "ungrounded"] | None = None
     sources: list[SourceOut]
     sentences: list[SentenceOut] = Field(

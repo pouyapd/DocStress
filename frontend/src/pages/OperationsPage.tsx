@@ -9,12 +9,15 @@ import { useApp } from "../context";
 import { formatDuration, formatMs, formatPercent } from "../lib/format";
 
 export function OperationsPage() {
-  const { api, status } = useApp();
+  const { api, status, whoami } = useApp();
+  // Server-wide counters cover every tenant, so only the operator key may read them.
+  const operator = whoami?.role === "admin";
   const [metrics, setMetrics] = useState<OperationalMetrics | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [showTable, setShowTable] = useState(false);
 
   const load = useCallback(() => {
+    if (!operator) return;
     api
       .metrics()
       .then((value) => {
@@ -22,7 +25,7 @@ export function OperationsPage() {
         setError(null);
       })
       .catch(setError);
-  }, [api]);
+  }, [api, operator]);
 
   useEffect(() => {
     load();
@@ -41,7 +44,7 @@ export function OperationsPage() {
             and timings only; the question text is not stored.
           </p>
         </div>
-        {api.mode === "live" ? (
+        {api.mode === "live" && operator ? (
           <button type="button" className="btn btn-small" onClick={load}>
             Refresh
           </button>
@@ -53,14 +56,21 @@ export function OperationsPage() {
           These values were recorded when the static demo was exported. A running server shows live values here.
         </Banner>
       ) : null}
+      {!operator ? (
+        <Banner tone="info" title="Counters need the operator key">
+          The counters on this page cover every workspace on the server, so they are shown to the operator key only.
+          {whoami ? ` This key belongs to the workspace “${whoami.tenant}”.` : ""} The providers below apply to all
+          workspaces.
+        </Banner>
+      ) : null}
       {error ? <ErrorBanner error={error} onRetry={load} /> : null}
-      {!metrics && !error ? <Loading /> : null}
+      {operator && !metrics && !error ? <Loading /> : null}
 
       {metrics ? (
         <>
           <div className="stats">
             <Stat label="Documents ready" value={`${metrics.documents_by_status.ready ?? 0}`} note={`${metrics.documents_total} total, ${metrics.documents_by_status.failed ?? 0} failed`} />
-            <Stat label="Indexed chunks" value={metrics.chunks_total.toLocaleString()} />
+            <Stat label="Indexed passages" value={metrics.chunks_total.toLocaleString()} />
             <Stat
               label={`Questions, last ${metrics.queries_window_hours} h`}
               value={metrics.queries_in_window.toLocaleString()}
@@ -158,6 +168,23 @@ export function OperationsPage() {
       {status ? (
         <section className="card">
           <h2>Model providers</h2>
+          {status.quality ? (
+            <p className="small secondary" style={{ marginTop: 0 }}>
+              {status.quality === "full" ? (
+                <>
+                  <strong>Full quality:</strong> passages and answer sentences are chosen by meaning, with small models
+                  that run on this server.
+                </>
+              ) : (
+                <>
+                  <strong>Light mode:</strong> passages and answer sentences are chosen by shared words, so a question in
+                  other words than the document&apos;s is often refused. For answers by meaning, the operator runs{" "}
+                  <code>groundedai models download</code> once (about 225 MB), restarts the server and re-indexes the
+                  documents.
+                </>
+              )}
+            </p>
+          ) : null}
           <div className="grid-2">
             <Provider title="Generation" component={status.generation} />
             <Provider title="Embeddings" component={status.embedding} />

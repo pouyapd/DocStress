@@ -9,6 +9,7 @@ load only when a request needs them).
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from time import perf_counter
 
 from sqlalchemy.orm import Session
@@ -22,6 +23,8 @@ from groundedai.retrieval.fusion import (
     reciprocal_rank_fusion,
     weighted_score_fusion,
 )
+from groundedai.retrieval.parts import distinct, merge_rankings, searches
+from groundedai.retrieval.references import without_references
 from groundedai.retrieval.rerank import Reranker
 from groundedai.retrieval.types import (
     ChunkScores,
@@ -34,6 +37,24 @@ from groundedai.retrieval.types import (
 
 def _elapsed_ms(start: float) -> float:
     return round((perf_counter() - start) * 1000, 3)
+
+
+def _combined(parts: list[RetrievalDiagnostics], started: float) -> RetrievalDiagnostics:
+    """The diagnostics of the searches for each part of one question."""
+    timings: dict[str, float] = {}
+    for part in parts:
+        for name, value in part.timings_ms.items():
+            timings[name] = round(timings.get(name, 0.0) + value, 3)
+    timings["total_ms"] = _elapsed_ms(started)
+    return replace(
+        parts[0],
+        lexical_candidates=sum(part.lexical_candidates for part in parts),
+        dense_candidates=sum(part.dense_candidates for part in parts),
+        fused_candidates=sum(part.fused_candidates for part in parts),
+        duplicates_removed=sum(part.duplicates_removed for part in parts),
+        timings_ms=timings,
+        warnings=list(dict.fromkeys(warning for part in parts for warning in part.warnings)),
+    )
 
 
 class RetrievalEngine:
@@ -53,6 +74,16 @@ class RetrievalEngine:
         warnings: list[str] = []
         candidate_k = max(request.candidate_k, request.top_k)
         document_ids = list(request.document_ids) if request.document_ids else None
+        if request.focus_query:
+            titles = DocumentRepository(session, request.tenant).ready_titles(document_ids)
+            request = replace(request, query=without_references(request.query, titles))
+        queries = searches(request.query) if request.search_each_part else [request.query]
+        if len(queries) > 1:
+            # Each part gets its own ranking; the list takes the best passages of each in turn.
+            each = replace(request, focus_query=False, search_each_part=False, top_k=candidate_k)
+            found = [self.retrieve(session, replace(each, query=query)) for query in queries]
+            merged = self._finish(request, merge_rankings([result.chunks for result in found]))
+            return RetrievalResult(merged, _combined([r.diagnostics for r in found], started))
 
         lexical: list[ScoredChunkId] = []
         dense: list[ScoredChunkId] = []
@@ -60,7 +91,9 @@ class RetrievalEngine:
 
         if request.mode in ("lexical", "hybrid"):
             step = perf_counter()
-            lexical = self.backend.lexical_search(session, request.query, candidate_k, document_ids)
+            lexical = self.backend.lexical_search(
+                session, request.query, candidate_k, document_ids, request.tenant
+            )
             timings["lexical_ms"] = _elapsed_ms(step)
 
         if request.mode in ("dense", "hybrid"):
@@ -71,10 +104,12 @@ class RetrievalEngine:
             timings["embed_query_ms"] = _elapsed_ms(step)
             step = perf_counter()
             dense = self.backend.dense_search(
-                session, query_vector, candidate_k, provider.model_id, document_ids
+                session, query_vector, candidate_k, provider.model_id, document_ids, request.tenant
             )
             timings["dense_ms"] = _elapsed_ms(step)
-            warnings.extend(self._embedding_mismatch_warnings(session, provider.model_id))
+            warnings.extend(
+                self._embedding_mismatch_warnings(session, provider.model_id, request.tenant)
+            )
 
         step = perf_counter()
         fused = self._fuse(request, lexical, dense)
@@ -131,12 +166,7 @@ class RetrievalEngine:
                 timings["rerank_ms"] = _elapsed_ms(step)
                 reranker_name = reranker.name
 
-        final = chunks[: request.top_k]
-        query_terms = set(content_tokens(request.query))
-        for rank, chunk in enumerate(final, start=1):
-            chunk.rank = rank
-            chunk.matched_terms = sorted(query_terms & set(content_tokens(chunk.text)))
-
+        final = self._finish(request, chunks)
         timings["total_ms"] = _elapsed_ms(started)
         diagnostics = RetrievalDiagnostics(
             mode=request.mode,
@@ -151,6 +181,16 @@ class RetrievalEngine:
             warnings=warnings,
         )
         return RetrievalResult(chunks=final, diagnostics=diagnostics)
+
+    @staticmethod
+    def _finish(request: RetrievalRequest, chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
+        top_k = request.top_k
+        final = distinct(chunks, top_k) if request.collapse_copies else chunks[:top_k]
+        query_terms = set(content_tokens(request.query))
+        for rank, chunk in enumerate(final, start=1):
+            chunk.rank = rank
+            chunk.matched_terms = sorted(query_terms & set(content_tokens(chunk.text)))
+        return final
 
     @staticmethod
     def _fuse(
@@ -172,19 +212,25 @@ class RetrievalEngine:
     ) -> list[RetrievedChunk]:
         head = chunks[: request.rerank_candidates]
         tail = chunks[request.rerank_candidates :]
-        scores = reranker.score(request.query, [chunk.text for chunk in head])
+        passages = [
+            f"{chunk.document_title}\n{chunk.text}" if request.rerank_with_title else chunk.text
+            for chunk in head
+        ]
+        scores = reranker.score(request.query, passages)
         for chunk, score in zip(head, scores, strict=True):
             chunk.scores.rerank = score
         order = sorted(range(len(head)), key=lambda i: (-(head[i].scores.rerank or 0.0), i))
         return [head[i] for i in order] + tail
 
     @staticmethod
-    def _embedding_mismatch_warnings(session: Session, model_id: str) -> list[str]:
-        in_use = DocumentRepository(session).embedding_models_in_use()
+    def _embedding_mismatch_warnings(
+        session: Session, model_id: str, tenant: str | None
+    ) -> list[str]:
+        in_use = DocumentRepository(session, tenant).embedding_models_in_use()
         other = sum(count for model, count in in_use.items() if model != model_id)
         if not other:
             return []
         return [
             f"{other} document(s) were indexed with a different embedding model and are "
-            "excluded from dense search. Re-ingest them to include them."
+            "left out of the search by meaning. Read them again (Documents page) to include them."
         ]

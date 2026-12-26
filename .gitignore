@@ -32,7 +32,8 @@ data/
 *.sqlite
 *.sqlite3
 .pgdata/
-models/
+/models/
+data/models/
 *.safetensors
 *.gguf
 *.bin
@@ -56,6 +57,7 @@ evaluation/reports/reliability/sealed/
 !.env.example
 !frontend/.env.demo
 !frontend/.env.browser
+!frontend/.env.docstress-browser
 *.pem
 *.key
 
@@ -70,6 +72,14 @@ desktop.ini
 evaluation/datasets/groundedai-nist-v1/corpus/
 evaluation/datasets/groundedai-nist-val-v1/corpus/
 evaluation/datasets/groundedai-nist-val-relevance-v1/corpus/
+# EU medical-device documents: downloaded by scripts/fetch_regulatory_corpus.py (hash-checked)
+evaluation/datasets/groundedai-mdr-dev-v1/corpus/
+evaluation/datasets/groundedai-mdr-test-v1/corpus/
+evaluation/datasets/groundedai-regdocs-dev-v2/corpus/
+evaluation/datasets/groundedai-regdocs-dev-v3/corpus/
+evaluation/datasets/groundedai-regdocs-dev-v4/corpus/
+evaluation/datasets/groundedai-regdocs-dev-v5/corpus/
+evaluation/datasets/groundedai-regdocs-test-v2/corpus/
 experiments/finetune/corpus/
 experiments/finetune/data/
 experiments/finetune/runs/
@@ -79,3 +89,19 @@ experiments/deploy/runs/
 !training/data/
 training/runs/
 **/adapter_model.safetensors
+
+# Retired held-out test sets (published by mistake on 2026-12-14, then removed from the branch
+# history): the raw questions, answers and labels are kept outside the repository. Never commit
+# them again, and keep the questions of any future held-out split out of the public repository.
+evaluation/datasets/groundedai-regdocs-test-v2/questions.jsonl
+evaluation/datasets/groundedai-regdocs-test-v2/editions.jsonl
+evaluation/datasets/groundedai-mdr-test-v1/questions.jsonl
+
+# DocStress run output
+docstress-run/
+docstress-benchmark/
+backend/runs/
+frontend/dist-docstress/
+frontend/dist-docstress-browser/
+frontend/public/docstress-samples/
+frontend/public/docstress-catalog.json

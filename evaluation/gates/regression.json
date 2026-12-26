@@ -1,0 +1,392 @@
+{
+  "description": "Limits checked by scripts/eval_gate.py. Development and validation sets only; the held-out test sets are never gated. The rule that turns a measured report into limits is in scripts/eval_gate.py (derive_limits).",
+  "settings": {
+    "generator": "extractive",
+    "set": {
+      "embedding_provider": "hashing",
+      "extractive_relevance": "v4"
+    }
+  },
+  "sets": {
+    "synthetic-v1": {
+      "dataset": "evaluation/datasets/groundedai-synthetic-v1",
+      "offline": true,
+      "limits": [
+        {
+          "metric": "abstention.recall",
+          "min": 0.9,
+          "measured": 0.9
+        },
+        {
+          "metric": "quotes.verbatim_share",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "quotes.page_correct_share",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "citations.answers_with_invalid_labels",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "false_conflict_reports",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.errors",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.invalid_output",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.correct.mean",
+          "min": 0.6341,
+          "measured": 0.6585
+        },
+        {
+          "metric": "answers.false_refusals",
+          "max": 10.0,
+          "measured": 9.0
+        },
+        {
+          "metric": "retrieval.recall@5.mean",
+          "min": 0.9534,
+          "measured": 0.9767
+        }
+      ],
+      "measured": {
+        "commit": "b820825e60da",
+        "uncommitted_changes": true,
+        "date": "2026-12-08",
+        "reason": "Relevance v4 (graded gate, inflections, asked-word scoring, list and condition carry) and text clean-up v2 revision 2 (QA-005, QA-006); hashing embedder."
+      }
+    },
+    "dev-v1": {
+      "dataset": "evaluation/datasets/groundedai-dev-v1",
+      "offline": true,
+      "limits": [
+        {
+          "metric": "abstention.recall",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "quotes.verbatim_share",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "citations.answers_with_invalid_labels",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "false_conflict_reports",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.errors",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.invalid_output",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.correct.mean",
+          "min": 0.7058,
+          "measured": 0.7647
+        },
+        {
+          "metric": "answers.false_refusals",
+          "max": 4.0,
+          "measured": 3.0
+        },
+        {
+          "metric": "retrieval.recall@5.mean",
+          "min": 0.9473,
+          "measured": 1.0
+        },
+        {
+          "metric": "conflicts.reported_by_application",
+          "min": 0.0,
+          "measured": 1.0
+        }
+      ],
+      "measured": {
+        "commit": "b820825e60da",
+        "uncommitted_changes": true,
+        "date": "2026-12-08",
+        "reason": "Relevance v4 (graded gate, inflections, asked-word scoring, list and condition carry) and text clean-up v2 revision 2 (QA-005, QA-006); hashing embedder."
+      }
+    },
+    "versions-v1": {
+      "dataset": "evaluation/datasets/groundedai-versions-v1",
+      "offline": true,
+      "limits": [
+        {
+          "metric": "abstention.recall",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "quotes.verbatim_share",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "quotes.page_correct_share",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "citations.answers_with_invalid_labels",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "false_conflict_reports",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.errors",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.invalid_output",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.correct.mean",
+          "min": 0.8333,
+          "measured": 0.875
+        },
+        {
+          "metric": "answers.false_refusals",
+          "max": 2.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "retrieval.recall@5.mean",
+          "min": 0.9761,
+          "measured": 1.0
+        },
+        {
+          "metric": "conflicts.reported_by_application",
+          "min": 15.0,
+          "measured": 16.0
+        }
+      ],
+      "measured": {
+        "commit": "b820825e60da",
+        "uncommitted_changes": true,
+        "date": "2026-12-08",
+        "reason": "Relevance v4 (graded gate, inflections, asked-word scoring, list and condition carry) and text clean-up v2 revision 2 (QA-005, QA-006); hashing embedder."
+      }
+    },
+    "mdr-dev-v1": {
+      "dataset": "evaluation/datasets/groundedai-mdr-dev-v1",
+      "offline": false,
+      "fetch": "python scripts/fetch_regulatory_corpus.py",
+      "limits": [
+        {
+          "metric": "abstention.recall",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "quotes.verbatim_share",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "quotes.page_correct_share",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "citations.answers_with_invalid_labels",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "false_conflict_reports",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.errors",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.invalid_output",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.correct.mean",
+          "min": 0.55,
+          "measured": 0.6
+        },
+        {
+          "metric": "answers.false_refusals",
+          "max": 5.0,
+          "measured": 4.0
+        },
+        {
+          "metric": "retrieval.recall@5.mean",
+          "min": 0.6,
+          "measured": 0.65
+        }
+      ],
+      "measured": {
+        "commit": "b820825e60da",
+        "uncommitted_changes": true,
+        "date": "2026-12-08",
+        "reason": "Relevance v4 (graded gate, inflections, asked-word scoring, list and condition carry) and text clean-up v2 revision 2 (QA-005, QA-006); hashing embedder."
+      }
+    },
+    "nist-val-v1": {
+      "dataset": "evaluation/datasets/groundedai-nist-val-v1",
+      "offline": false,
+      "fetch": "python scripts/fetch_nist_corpus.py",
+      "limits": [
+        {
+          "metric": "abstention.recall",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "quotes.verbatim_share",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "quotes.page_correct_share",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "citations.answers_with_invalid_labels",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "false_conflict_reports",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.errors",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.invalid_output",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.correct.mean",
+          "min": 0.6,
+          "measured": 0.6667
+        },
+        {
+          "metric": "answers.false_refusals",
+          "max": 2.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "retrieval.recall@5.mean",
+          "min": 0.8,
+          "measured": 0.8667
+        }
+      ],
+      "measured": {
+        "commit": "b820825e60da",
+        "uncommitted_changes": true,
+        "date": "2026-12-08",
+        "reason": "Relevance v4 (graded gate, inflections, asked-word scoring, list and condition carry) and text clean-up v2 revision 2 (QA-005, QA-006); hashing embedder."
+      }
+    },
+    "nist-val-relevance-v1": {
+      "dataset": "evaluation/datasets/groundedai-nist-val-relevance-v1",
+      "offline": false,
+      "fetch": "python scripts/fetch_nist_corpus.py",
+      "limits": [
+        {
+          "metric": "abstention.recall",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "quotes.verbatim_share",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "quotes.page_correct_share",
+          "min": 1.0,
+          "measured": 1.0
+        },
+        {
+          "metric": "citations.answers_with_invalid_labels",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "false_conflict_reports",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.errors",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.invalid_output",
+          "max": 0.0,
+          "measured": 0.0
+        },
+        {
+          "metric": "answers.correct.mean",
+          "min": 0.2857,
+          "measured": 0.4286
+        },
+        {
+          "metric": "answers.false_refusals",
+          "max": 3.0,
+          "measured": 2.0
+        },
+        {
+          "metric": "retrieval.recall@5.mean",
+          "min": 0.2857,
+          "measured": 0.4286
+        }
+      ],
+      "measured": {
+        "commit": "b820825e60da",
+        "uncommitted_changes": true,
+        "date": "2026-12-08",
+        "reason": "Relevance v4 (graded gate, inflections, asked-word scoring, list and condition carry) and text clean-up v2 revision 2 (QA-005, QA-006); hashing embedder."
+      }
+    }
+  }
+}

@@ -85,3 +85,61 @@ def test_find_normalized_span_ignores_case_and_whitespace() -> None:
 def test_find_normalized_span_returns_none_when_absent() -> None:
     assert find_normalized_span("abc", "xyz") is None
     assert find_normalized_span("abc", "   ") is None
+
+
+def test_abbreviations_do_not_end_a_sentence() -> None:
+    # Regression (MDCG 2020-3 dev question d008): the quote stopped at "i.e" and lost the date.
+    text = "Not after the date of application, i.e. 26 May 2021. See e.g. Annex I. Next one."
+    assert split_sentences(text) == [
+        "Not after the date of application, i.e. 26 May 2021.",
+        "See e.g. Annex I.",
+        "Next one.",
+    ]
+
+
+def test_a_short_list_item_is_one_unit_and_ends_before_running_text() -> None:
+    # Regression (d004): "Part 4-1: Secure product development ..." was quoted without the
+    # standard it belongs to.
+    text = (
+        "Standards:\n"
+        "• IEC 62443-4-1 Security for control systems. Part 4-1: Secure development.\n"
+        "• IEC 62443-4-2 Security. Part 4-2: Technical requirements.\n"
+        "The list is not exhaustive. It is updated."
+    )
+    assert split_sentences(text) == [
+        "Standards:",
+        "• IEC 62443-4-1 Security for control systems. Part 4-1: Secure development.",
+        "• IEC 62443-4-2 Security. Part 4-2: Technical requirements.",
+        "The list is not exhaustive.",
+        "It is updated.",
+    ]
+
+
+def test_a_numbered_heading_is_split_from_the_text_around_it() -> None:
+    # Regression (dev d011, d060): "4.1 General" and "d) Communication Systems" were quoted as
+    # the start of an answer sentence.
+    assert split_sentences(
+        "4.1 General\nIn order to benefit from the transition, legacy devices may not change."
+    ) == ["4.1 General", "In order to benefit from the transition, legacy devices may not change."]
+    assert split_sentences(
+        "It will be published at https://example.eu/guidance\nd) Communication Systems\n"
+        "The healthcare sector uses communication systems."
+    ) == [
+        "It will be published at https://example.eu/guidance",
+        "d) Communication Systems",
+        "The healthcare sector uses communication systems.",
+    ]
+
+
+def test_a_reference_at_the_end_of_a_line_keeps_its_number() -> None:
+    text = "As set out in Article\n7 of MDR, claims are supported by clinical evidence."
+    assert split_sentences(text) == [
+        "As set out in Article 7 of MDR, claims are supported by clinical evidence."
+    ]
+    text = "Devices are classified under Annex\nVIII of the Regulation."
+    assert split_sentences(text) == ["Devices are classified under Annex VIII of the Regulation."]
+    # A heading that happens to end in such a word is still a heading.
+    assert split_sentences("Scope of the Regulation\nManufacturers keep records.") == [
+        "Scope of the Regulation",
+        "Manufacturers keep records.",
+    ]

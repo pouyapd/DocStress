@@ -43,7 +43,7 @@ from groundedai.evaluation.metrics import (
 from groundedai.generation.citations import states_conflict
 from groundedai.generation.providers import GenerationProvider
 from groundedai.ingestion.chunking import join_pages
-from groundedai.ingestion.parsers import parse_document
+from groundedai.ingestion.parsers import PdfEngine, parse_document
 from groundedai.ingestion.pdf_cleanup import TextCleanup
 from groundedai.observability.metrics import MetricsRegistry
 from groundedai.persistence.db import session_scope
@@ -62,9 +62,13 @@ Progress = Callable[[str], None]
 class DocumentPages:
     """Joined document text and the page each character offset falls on."""
 
-    def __init__(self, data: bytes, suffix: str, cleanup: TextCleanup = "v1"):
-        parsed = parse_document(data, suffix, max_pages=2000, max_chars=10_000_000, cleanup=cleanup)
-        self.text, self.spans = join_pages(parsed.pages)
+    def __init__(
+        self, data: bytes, suffix: str, cleanup: TextCleanup = "v1", engine: PdfEngine = "pypdf"
+    ):
+        parsed = parse_document(
+            data, suffix, max_pages=2000, max_chars=10_000_000, cleanup=cleanup, engine=engine
+        )
+        self.text, self.spans = join_pages(parsed.pages, cleanup)
 
     def page_at(self, offset: int) -> int | None:
         for span in self.spans:
@@ -148,14 +152,16 @@ def score_question(
         "unsupported": statuses.count("unsupported"),
     }
     quotes = pages_ok = pages_known = verbatim = 0
+    starts = {source.label: source.char_start for source in response.sources}
     for claim in response.claims:
         for evidence in claim.evidence:
             located = chunk_index.get(evidence.chunk_id)
             if located is None:
                 continue
             doc_key, chunk_start = located
+            passage_start = starts.get(evidence.label)
             document = pages[doc_key]
-            start = chunk_start + evidence.quote_start
+            start = (chunk_start if passage_start is None else passage_start) + evidence.quote_start
             quotes += 1
             verbatim += int(document.text[start : start + len(evidence.quote)] == evidence.quote)
             true_page = document.page_at(start)
@@ -175,6 +181,10 @@ def score_question(
         conflict.kind in ("conflict", "different_versions") for conflict in response.conflicts
     )
     row["conflict_any"] = bool(response.conflicts)
+    # Not a disagreement: a quoted sentence is worded differently in another edition.
+    row["wording_reported"] = any(
+        conflict.kind == "different_wording" for conflict in response.conflicts
+    )
     row["answer_states_conflict"] = bool(answer) and states_conflict(answer)
     return row
 
@@ -215,6 +225,24 @@ def summarize(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "invalid_output": sum(1 for row in answered_rows if row["status"] == "invalid_output"),
         "errors": sum(1 for row in answered_rows if row["status"] == "error"),
     }
+    # An answer is unsupported when it is shown as an answer but does not hold the key facts
+    # (answerable questions) or should have been a refusal (questions the documents do not
+    # answer). Precision is the share of shown answers that are correct.
+    shown = [row for row in answerable + refuse if row["status"] == "answered"]
+    wrong = sum(1 for row in answerable if row["status"] == "answered" and not row["correct"])
+    answered_unanswerable = sum(1 for row in refuse if row["status"] == "answered")
+    summary["answers"]["wrong"] = wrong
+    summary["answers"]["answered_unanswerable"] = answered_unanswerable
+    summary["answers"]["shown"] = len(shown)
+    summary["answers"]["precision"] = (
+        round(sum(1 for row in shown if row["correct"]) / len(shown), 4) if shown else None
+    )
+    summary["answers"]["unsupported_rate"] = (
+        round((wrong + answered_unanswerable) / len(shown), 4) if shown else None
+    )
+    summary["answers"]["false_refusal_rate"] = (
+        round(summary["answers"]["false_refusals"] / len(answerable), 4) if answerable else None
+    )
     summary["abstention"] = {
         "should_refuse": len(refuse),
         "refused": len([row for row in refuse if row["abstained"]]),
@@ -285,6 +313,10 @@ def summarize(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         }
     non_conflict = [row for row in answered_rows if row["expected_behavior"] != "flag_conflict"]
     summary["false_conflict_reports"] = sum(1 for row in non_conflict if row["conflict_reported"])
+    summary["wording_notes"] = {
+        "conflict_questions": sum(1 for row in conflicts if row.get("wording_reported")),
+        "other_questions": sum(1 for row in non_conflict if row.get("wording_reported")),
+    }
     totals = [row["timings_ms"]["total"] for row in answered_rows if row.get("timings_ms")]
     generation = [
         row["timings_ms"]["generation"]
@@ -346,7 +378,10 @@ def run_rag_eval(
     judgments = judge_dataset(dataset, corpus)
     pages = {
         key: DocumentPages(
-            dataset.document_bytes(key), Path(doc.file).suffix.lower(), settings.text_cleanup
+            dataset.document_bytes(key),
+            Path(doc.file).suffix.lower(),
+            settings.text_cleanup,
+            settings.pdf_engine,
         )
         for key, doc in dataset.documents.items()
     }
@@ -384,6 +419,7 @@ def run_rag_eval(
                             "citations": {"valid": [], "invalid": []},
                             "conflict_reported": False,
                             "conflict_any": False,
+                            "wording_reported": False,
                             "answer_states_conflict": False,
                             "timings_ms": {
                                 "total": (perf_counter() - started) * 1000,
@@ -403,6 +439,10 @@ def run_rag_eval(
     by_category: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
         by_category.setdefault(row["category"], []).append(row)
+    by_tag: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        for tag in row.get("tags") or []:
+            by_tag.setdefault(tag.split(":")[0], []).append(row)
     return {
         "kind": "rag-eval",
         "rag_eval_version": RAG_EVAL_VERSION,
@@ -413,5 +453,6 @@ def run_rag_eval(
         },
         "summary": summarize(rows),
         "by_category": {name: summarize(items) for name, items in sorted(by_category.items())},
+        "by_tag": {name: summarize(items) for name, items in sorted(by_tag.items())},
         "per_question": rows,
     }
