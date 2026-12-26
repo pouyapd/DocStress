@@ -39,6 +39,10 @@
 - **New:** `docstress run --system NAME=URL` tests your system under its own name, and several
   systems in one run; `--timeout` sets how long to wait for each call.
 - **New:** component, engine and end-to-end tests for all of these.
+- **New:** `examples/systems/`: two question answering systems to test, built from the official
+  tutorials of LangChain and LlamaIndex with a local language model, and a small server to copy for
+  your own. The protocol of a study with them is in `evaluation/external-systems/PROTOCOL.md`; it was
+  published before the run.
 
 ## DocStress 0.1.0 (2026-12-26)
 

@@ -117,8 +117,9 @@ the collection before every variant.
 | `GET /extracted` | none | optional: `{filename: [page text, ...]}`; 404 means not exposed |
 
 Fields you leave out make their stage `unobservable`; a citation without a page has `"page": null`.
-`docstress serve --target naive` exposes a built-in target over this protocol and is a working
-example to copy.
+`docstress serve --target naive` exposes a built-in target over this protocol.
+[`examples/systems/`](../../examples/systems/README.md) has a small server to copy for a system in
+Python, and two complete examples with a local language model (LangChain and LlamaIndex).
 
 ```bash
 # one system, or several compared on the same tests, each under a name you choose
@@ -305,8 +306,9 @@ to add one: [SUITES.md](SUITES.md).
   new vocabulary as well as from the new structure.
 * **Single-figure facts in English.** Answers are checked for one value with a unit. Facts
   without a number (names, procedures, yes/no) are not supported.
-* **The built-in systems do not use language models.** Testing an LLM-based pipeline needs the
-  HTTP target and a test instance of that pipeline.
+* **The built-in systems do not use language models.** An LLM-based pipeline is tested over HTTP.
+  Two examples are in `examples/systems/`; there are no published results for them yet
+  ([protocol of the study](../../evaluation/external-systems/PROTOCOL.md)).
 * **Planted bugs validate the checks, not discovery power.** The diagnostic evaluation
   ([DIAGNOSTIC_EVALUATION.md](DIAGNOSTIC_EVALUATION.md)) measures precision, recall and stage
   attribution on systems with injected defects; it too covers only the defect kinds DocStress

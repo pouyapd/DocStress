@@ -119,8 +119,9 @@ docstress ui                                            # http://127.0.0.1:8770
 **Test your own system.** Wrap it in four JSON endpoints (`POST /reset`, `POST /documents`,
 `POST /ask`, optionally `GET /extracted`) on a test instance, then
 `docstress run --system my-rag=http://127.0.0.1:8765`; repeat `--system` to compare several
-systems on the same tests. The protocol and a working example (`docstress serve --target naive`)
-are in the [Method](docs/docstress/README.md#http-protocol).
+systems on the same tests. [`examples/systems/`](examples/systems/README.md) has the endpoints
+ready for any Python system, and two complete examples with a local language model: the tutorials of
+LangChain and LlamaIndex. The protocol is in the [Method](docs/docstress/README.md#http-protocol).
 DocStress clears the collection before every variant, so never point it at a production service.
 
 ## What the benchmark shows
@@ -168,8 +169,10 @@ This is not the benchmark above (pass rates of two systems) and not the software
 * **One kind of question.** Every question asks for one figure with a unit. Names, dates,
   procedures, yes/no and multi-fact questions are not checked.
 * **Small suites.** 57 facts; tests of one fact are correlated, so intervals are wide.
-* **No language-model systems tested yet.** The built-in systems are deterministic. An LLM-based
-  pipeline can be tested through the HTTP target; none is included.
+* **No results with language models yet.** The built-in systems are deterministic. Two examples that
+  use a language model are in `examples/systems/`; the
+  [protocol of a study](evaluation/external-systems/PROTOCOL.md) with them is public, its results
+  are not there yet.
 * **Stale indexes are not tested.** Each variant is indexed from scratch; outdated information is
   tested with an old edition placed next to the current one.
 * **Planted bugs validate DocStress's checks**, not how many unknown bugs it finds.
@@ -203,6 +206,7 @@ backend/docstress/suites/   the six built-in suites (JSON)
 backend/groundedai/     GroundedAI, the frozen legacy system used as a reference target
 frontend/src/docstress/ the interface (React, TypeScript): the same views for the local app,
                         the in-browser demo and opened report files
+examples/systems/       two systems to test over HTTP, and a template for your own
 scripts/                benchmark, sample runs, browser runtime, end-to-end checks
 ```
 
