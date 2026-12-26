@@ -109,7 +109,7 @@ def replay(case: dict[str, Any]) -> Replay:
     question_id = case["question"]["id"]
     one = prepared.only(question_id)
     spec = TargetSpec.from_dict(case["target"]["spec"])
-    (result,) = run_prepared(one, spec.build, spec.name)
+    (result,) = run_prepared(one, spec.build, spec.id)
     new = result.diagnosis.to_dict()
     saved_signature, new_signature = _signature(case["diagnosis"]), _signature(new)
     for key in saved_signature:

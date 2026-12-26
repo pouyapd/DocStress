@@ -30,7 +30,9 @@ export function SuitesPage({ suiteId }: { suiteId?: string }) {
       ) : !catalog ? (
         <Card>
           <EmptyState icon={Layers} title="The suite catalog is not available">
-            <p>It ships with the browser build and comes from the local server in `docstress ui`.</p>
+            <p>
+              It ships with the browser build and comes from the local server in <code>docstress ui</code>.
+            </p>
           </EmptyState>
         </Card>
       ) : (
@@ -117,26 +119,14 @@ function renderBlock(text: string, suite: SuiteInfo) {
   return parts.map((part, i) => {
     const match = /^\{fact:([a-z0-9_]+)\}$/.exec(part);
     if (!match) return <Fragment key={i}>{part}</Fragment>;
-    const fact = suite.source.facts.find((f) => f.id === match[1]);
-    const value = fact && shownValue(suite, fact.id, fact.value);
+    // The catalog's written form ("40 °C", "1 day"); the suite source has unit keys ("C", "day").
+    const fact = suite.facts.find((f) => f.id === match[1]);
     return (
-      <mark key={i} className="ds-mark-fact" title={fact ? `${fact.label}: ${value}, alternative ${shownAlternative(suite, fact.id, fact.value, fact.alternative)}` : part}>
-        {value ?? part}
+      <mark key={i} className="ds-mark-fact" title={fact ? `${fact.label}: ${fact.value}, alternative ${fact.alternative}` : part}>
+        {fact?.value ?? part}
       </mark>
     );
   });
-}
-
-type Quantity = { number: number; unit: string };
-
-/** The catalog's display form of a value ("40 °C", "30 days"; the unit keys are "C" and "day"), and the alternative in the same form. */
-function shownValue(suite: SuiteInfo, id: string, v: Quantity): string {
-  return suite.facts.find((x) => x.id === id)?.value ?? `${v.number} ${v.unit}`;
-}
-
-function shownAlternative(suite: SuiteInfo, id: string, v: Quantity, alt: Quantity): string {
-  const text = suite.facts.find((x) => x.id === id)?.value;
-  return text && text.includes(String(v.number)) ? text.replace(String(v.number), String(alt.number)) : `${alt.number} ${alt.unit}`;
 }
 
 function SuiteDetail({ suiteId }: { suiteId: string }) {
@@ -202,11 +192,11 @@ function SuiteDetail({ suiteId }: { suiteId: string }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {source.facts.map((f) => (
+                  {suite.facts.map((f) => (
                     <tr key={f.id}>
                       <th scope="row">{f.label}</th>
-                      <td className="ds-nowrap">{shownValue(suite, f.id, f.value)}</td>
-                      <td className="ds-muted ds-nowrap">{shownAlternative(suite, f.id, f.value, f.alternative)}</td>
+                      <td className="ds-nowrap">{f.value}</td>
+                      <td className="ds-muted ds-nowrap">{f.alternative}</td>
                       <td className="ds-num">{Object.values(suite.variants_by_fact[f.id] ?? {}).reduce((a, b) => a + b, 0)}</td>
                     </tr>
                   ))}

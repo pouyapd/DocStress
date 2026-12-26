@@ -1,5 +1,5 @@
 /** Failures by edit family (rows) and the stage where each failure starts (columns). */
-import { pct } from "../format";
+import { count, pct } from "../format";
 import { FAMILY_HINT, STAGE_LETTER, STAGE_NAME, familyName, stageColor } from "../labels";
 import { EDIT_FAMILIES, type FamilyStageCell } from "../metrics";
 import { STAGES, type Stage } from "../types";
@@ -49,15 +49,16 @@ export function StageHeatmap({ cells, measure, onOpen, caption }: Props) {
               <tr key={family}>
                 <th scope="row">
                   <span className="ds-hm-family">{familyName(family)}</span>
-                  <span className="ds-hm-sub">{tests ? `${tests} tests` : "not run"}</span>
+                  <span className="ds-hm-sub">{tests ? count(tests, "test") : "not run"}</span>
                 </th>
                 {STAGES.map((stage) => {
                   const c = cell(family, stage);
                   const value = measure === "count" ? c.failures : (c.rate ?? 0);
                   const strength = c.tests ? value / max : 0;
                   const label = c.tests ? (measure === "count" ? String(c.failures) : pct(c.rate)) : "–";
+                  const fail = `${count(c.tests, "test")} ${c.failures === 1 ? "fails" : "fail"} first`;
                   const description = c.tests
-                    ? `${familyName(family)}, ${STAGE_NAME[stage]}: ${c.failures} of ${c.tests} tests fail first at this stage (${pct(c.rate)})`
+                    ? `${familyName(family)}, ${STAGE_NAME[stage]}: ${c.failures} of ${fail} at this stage (${pct(c.rate)})`
                     : `${familyName(family)}: not run`;
                   const content = (
                     <>
@@ -66,7 +67,7 @@ export function StageHeatmap({ cells, measure, onOpen, caption }: Props) {
                       </div>
                       <div className="ds-tip-row">
                         <strong>{c.failures}</strong>
-                        <span>of {c.tests} tests fail first here ({pct(c.rate)})</span>
+                        <span>of {fail} here ({pct(c.rate)})</span>
                       </div>
                       <div className="ds-tip-note">{FAMILY_HINT[family]}</div>
                       {c.failures > 0 && onOpen && <div className="ds-tip-note">Click to inspect these failures</div>}
@@ -86,6 +87,7 @@ export function StageHeatmap({ cells, measure, onOpen, caption }: Props) {
                         }}
                         disabled={!c.tests}
                         aria-label={description}
+                        aria-disabled={c.tests > 0 && c.failures === 0 ? true : undefined}
                         onClick={() => c.failures > 0 && onOpen?.(family, stage)}
                         onMouseMove={(event) => showTip(event, content)}
                         onMouseLeave={hideTip}

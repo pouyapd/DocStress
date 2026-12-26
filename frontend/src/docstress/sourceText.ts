@@ -4,6 +4,11 @@ import type { Report } from "./types";
 
 const PLACEHOLDER = /\{fact:([a-z0-9_]+)\}/g;
 
+/** The text on one line: line breaks and runs of spaces are layout, not wording. */
+function oneLine(text: string): string {
+  return text.trim().replace(/\s+/g, " ");
+}
+
 function fill(text: string, report: Report): string {
   return text.replace(PLACEHOLDER, (_, id: string) => report.suite.facts[id]?.value ?? `{${id}}`);
 }
@@ -16,8 +21,6 @@ function sentences(text: string): string[] {
 export interface OriginalPassage {
   filename: string;
   sentence: string; // the fact's sentence (or table row) with every value filled in
-  context: string; // the whole paragraph or table
-  kind: "paragraph" | "table";
 }
 
 export function originalPassage(report: Report, factId: string): OriginalPassage | null {
@@ -28,17 +31,10 @@ export function originalPassage(report: Report, factId: string): OriginalPassage
     for (const block of document.blocks) {
       if (block.kind === "table" && block.rows) {
         const row = block.rows.find((cells) => cells.some((cell) => cell.includes(marker)));
-        if (row) {
-          return {
-            filename: document.filename,
-            sentence: fill(row.join("  "), report),
-            context: block.rows.map((cells) => fill(cells.join("  "), report)).join("\n"),
-            kind: "table",
-          };
-        }
+        if (row) return { filename: document.filename, sentence: oneLine(fill(row.join(" "), report)) };
       } else if (block.text?.includes(marker)) {
         const sentence = sentences(block.text).find((s) => s.includes(marker)) ?? block.text;
-        return { filename: document.filename, sentence: fill(sentence, report), context: fill(block.text, report), kind: "paragraph" };
+        return { filename: document.filename, sentence: oneLine(fill(sentence, report)) };
       }
     }
   }
@@ -66,8 +62,8 @@ export type DiffPart = { text: string; kind: "same" | "added" | "removed" };
 
 /** Word-level diff (longest common subsequence); sentences are short, so O(n·m) is fine. */
 export function wordDiff(before: string, after: string): DiffPart[] {
-  const a = before.split(/(\s+)/).filter((t) => t.length);
-  const b = after.split(/(\s+)/).filter((t) => t.length);
+  const a = oneLine(before).split(/( )/).filter((t) => t.length);
+  const b = oneLine(after).split(/( )/).filter((t) => t.length);
   const n = a.length;
   const m = b.length;
   const lcs: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));

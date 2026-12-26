@@ -94,7 +94,7 @@ def execute(
     cancelled: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Run the plan and return the report. Raises RunCancelled if ``cancelled()`` turns true."""
-    state = Progress(plan.total, tally={s.name: {"tests": 0, "failed": 0} for s in plan.specs})
+    state = Progress(plan.total, tally={s.id: {"tests": 0, "failed": 0} for s in plan.specs})
 
     def on_variant(variant: Variant, outcomes: list[Outcome]) -> None:
         for outcome in outcomes:

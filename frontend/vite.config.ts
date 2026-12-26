@@ -25,5 +25,7 @@ export default defineConfig({
     // tests hit the 5 s timeout at random (8 of 121 on a 2026-12-08 laptop run with 12
     // cores; 1 of 121 with 6 workers). With 3 workers all 121 passed in three runs, ~36 s each.
     maxWorkers: 3,
+    // A test that takes 0.7 s alone has needed 5.7 s on a busy machine, past the 5 s default.
+    testTimeout: 15_000,
   },
 });

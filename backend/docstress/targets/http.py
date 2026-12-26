@@ -8,7 +8,11 @@ reported as unobservable.
 ``POST {base}/ask``        ``{"question"}`` -> ``{"answer": str | null, "abstained": bool,
                             "passages"?: [{"filename", "pages", "text"}],
                             "citations"?: [{"filename", "page"}], "warned"?: bool}``;
+                           a citation without a page has ``"page": null``;
 ``GET  {base}/extracted``  optional: ``{filename: [page text, ...]}``; 404 = not exposed.
+
+An HTTP error, a timeout or a response in another shape raises ``TargetError``: the run records
+the test as failed, with the error as the reason, and goes on.
 
 Only the Python standard library is used. Each target instance calls ``/reset`` on open, so the
 remote system must be a test instance: never point this at a production service.
@@ -25,7 +29,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from docstress.render import RenderedDocument
-from docstress.targets.base import Observation, Target
+from docstress.targets.base import Observation, Target, TargetError
 
 
 def check_url(url: str) -> str:
@@ -63,9 +67,25 @@ class HttpTarget(Target):
             method=method,
             headers={"Content-Type": "application/json"} if data is not None else {},
         )
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310
-            raw = response.read()
-        return json.loads(raw) if raw else None
+        call = f"{method} {path}"
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310
+                raw = response.read()
+        except urllib.error.HTTPError as error:
+            if error.code == 404 and method == "GET":
+                return None  # an optional call the system does not offer
+            raise TargetError(f"{call} answered with HTTP {error.code}") from error
+        except TimeoutError as error:
+            raise TargetError(f"{call} gave no answer within {self.timeout:g} s") from error
+        except OSError as error:  # URLError: refused, unknown host, connection lost
+            reason = getattr(error, "reason", error)
+            if isinstance(reason, TimeoutError):
+                raise TargetError(f"{call} gave no answer within {self.timeout:g} s") from error
+            raise TargetError(f"{call} failed: {reason}") from error
+        try:
+            return json.loads(raw) if raw else None
+        except ValueError as error:
+            raise TargetError(f"{call} did not return JSON") from error
 
     def open(self, documents: Sequence[RenderedDocument]) -> None:
         self._call("POST", "/reset")
@@ -82,22 +102,21 @@ class HttpTarget(Target):
 
     def ask(self, question: str) -> Observation:
         data = self._call("POST", "/ask", {"question": question})
-        return Observation.from_dict(
-            {
-                "answer": data.get("answer"),
-                "abstained": bool(data.get("abstained")),
-                "passages": data.get("passages"),
-                "citations": data.get("citations"),
-                "warned": data.get("warned"),
-                "detail": data.get("detail", {}),
-            }
-        )
+        if not isinstance(data, dict):
+            raise TargetError("POST /ask did not return a JSON object")
+        fields = ("answer", "abstained", "passages", "citations", "warned", "detail")
+        try:
+            return Observation.from_dict({name: data.get(name) for name in fields})
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            raise TargetError(
+                "POST /ask returned passages or citations in another shape than the protocol "
+                f"({type(error).__name__}: {error})"
+            ) from error
 
     def extracted_pages(self) -> dict[str, list[str]] | None:
-        try:
-            data = self._call("GET", "/extracted")
-        except urllib.error.HTTPError as error:
-            if error.code == 404:
-                return None
-            raise
-        return {str(k): [str(p) for p in v] for k, v in data.items()}
+        data = self._call("GET", "/extracted")
+        if data is None:
+            return None
+        if not isinstance(data, dict) or not all(isinstance(v, list) for v in data.values()):
+            raise TargetError("GET /extracted did not return {filename: [page text, ...]}")
+        return {str(name): [str(page) for page in pages] for name, pages in data.items()}

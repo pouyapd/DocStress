@@ -105,6 +105,7 @@ export function FactMatrix({ report, target, onOpen }: Props) {
                         className={`ds-matrix-cell${row.passed ? " ds-matrix-pass" : ""}${row.flipped ? " ds-matrix-flip" : ""}`}
                         style={!row.passed && stage ? { background: stageColor(stage) } : undefined}
                         aria-label={label}
+                        aria-disabled={row.passed ? true : undefined}
                         onClick={() => !row.passed && onOpen(row.key)}
                         onMouseMove={(event) => showTip(event, content)}
                         onMouseLeave={hideTip}

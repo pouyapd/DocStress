@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Bug, Filter, Search, X } from "lucide-
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { FactMatrix } from "../charts/FactMatrix";
+import { count } from "../format";
 import { SEVERITY_NAME, STAGE_LETTER, STAGE_NAME, familyName, settingName, stageColor, targetColor, targetLabel } from "../labels";
 import { EDIT_FAMILIES, SEVERITIES, SEVERITY_TEXT, failuresOf, type FailureRecord } from "../metrics";
 import { href, navigate } from "../state/router";
@@ -149,7 +150,7 @@ export function FailuresPage({ params }: { params: URLSearchParams }) {
           <>
             <SourceBadge run={run} />
             <span className="ds-muted">
-              {records.length} failures in {run.report.results.length} tests
+              {count(records.length, "failure")} in {count(run.report.results.length, "test")}
             </span>
           </>
         }
@@ -244,7 +245,7 @@ export function FailuresPage({ params }: { params: URLSearchParams }) {
 
       <Card
         pad={false}
-        title={`${filtered.length} failure${filtered.length === 1 ? "" : "s"}`}
+        title={count(filtered.length, "failure")}
         subtitle={activeFilters.length ? `Filtered from ${records.length}` : "All failures of this run"}
         actions={
           <Segmented
@@ -270,6 +271,9 @@ export function FailuresPage({ params }: { params: URLSearchParams }) {
                 ))}
               </select>
             </label>
+            {activeFilters.some((k) => k !== "target") && (
+              <p className="ds-note">The matrix shows every test of one target. Only the target filter applies here.</p>
+            )}
             <FactMatrix
               report={run.report}
               target={params.get("target") ?? targets.find((t) => !t.startsWith("reference")) ?? targets[0]!}
@@ -286,7 +290,7 @@ export function FailuresPage({ params }: { params: URLSearchParams }) {
         ) : (
           <>
             <ScrollX label="List of failures">
-              <table className="ds-table ds-table-hover">
+              <table className="ds-table ds-table-hover ds-table-lines">
                 <thead>
                   <tr>
                     {header("id", "ID")}
@@ -328,8 +332,10 @@ export function FailuresPage({ params }: { params: URLSearchParams }) {
                           <StageChip stage={row.diagnosis.failed_stage} />
                         </td>
                         <td>
-                          <span className="ds-verdict">{row.diagnosis.verdict}</span>
-                          {row.flipped && <Badge tone="warn">flip</Badge>}
+                          <span className="ds-row ds-gap-1">
+                            <span className="ds-verdict">{row.diagnosis.verdict}</span>
+                            {row.flipped && <Badge tone="warn">flip</Badge>}
+                          </span>
                         </td>
                       </tr>
                     );

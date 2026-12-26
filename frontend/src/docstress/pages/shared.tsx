@@ -55,7 +55,7 @@ export function plannedTests(suite: SuiteInfo | undefined, request: RunRequest):
 export function SourceBadge({ run }: { run: RunEntry }) {
   if (run.source === "sample")
     return (
-      <Badge tone="accent" title="Computed with `docstress run` when this page was built; run it yourself to check">
+      <Badge tone="accent" title="Computed with the DocStress engine when this page was built; run it yourself to check">
         <Sparkles size={12} aria-hidden="true" /> Sample run · precomputed
       </Badge>
     );

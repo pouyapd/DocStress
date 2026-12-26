@@ -78,7 +78,7 @@ def shrink(
             prepared = prepare(_restrict(suite, candidate), variant).only(question_id)
         except (EditError, KeyError, ValueError):
             return None
-        (result,) = run_prepared(prepared, spec.build, spec.name)
+        (result,) = run_prepared(prepared, spec.build, spec.id)
         return result if _signature(result) == wanted else None
 
     # 1. whole documents

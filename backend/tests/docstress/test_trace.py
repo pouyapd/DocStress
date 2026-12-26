@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from docstress.edits import ORIGINAL, Edit, Expectation, Variant, prepare
 from docstress.model import builtin_suite
 from docstress.targets.base import Citation, Observation, Passage
@@ -114,3 +116,41 @@ def test_the_short_part_with_the_value_must_still_be_retrieved() -> None:
     diagnosis = diagnose(expectation, Observation(None, True, (passage,), ()), pages)
     assert diagnosis.status("retrieval") == "fail"
     assert diagnosis.failed_stage == "retrieval"
+
+
+@pytest.mark.parametrize("answer", ["**40** °C", "`40 °C`", "__40__ °C.", "It is **40\n°C**."])
+def test_markdown_in_an_answer_does_not_hide_the_value(answer: str) -> None:
+    assert diagnose(EXPECT, Observation(answer, False), None).passed
+
+
+def test_a_parser_with_markdown_output_loses_nothing() -> None:
+    expectation = PREPARED.expectations["q_weight"]
+    filename, number = expectation.location.filename, expectation.location.value_page
+    row = next(line for line in PAGES[filename][number - 1].splitlines() if "Net weight" in line)
+    name, value = row.split("  ", 1)
+    marked = (
+        f"## Mechanical data\n| Property | Value |\n|---|---|\n| {name} | **{value.strip()}** |"
+    )
+    pages = {**PAGES, filename: list(PAGES[filename])}
+    pages[filename][number - 1] = PAGES[filename][number - 1].replace(row, marked)
+    answer = Observation("It weighs 86 kg.", False, (Passage(filename, (number,), marked),))
+    diagnosis = diagnose(expectation, answer, pages)
+    assert diagnosis.status("extraction") == "pass"
+    assert diagnosis.status("retrieval") == "pass"
+    # The marks are ignored, the words are not: a lost row is still found.
+    pages[filename][number - 1] = marked.replace("Net weight", "")
+    assert diagnose(expectation, answer, pages).status("extraction") == "fail"
+
+
+def test_a_citation_without_a_page_is_unobservable_not_wrong() -> None:
+    no_page = Citation(LOCATION.filename, None)
+    diagnosis = diagnose(EXPECT, Observation("40 °C", False, (GOLD,), (no_page,)), PAGES)
+    assert diagnosis.passed
+    assert diagnosis.status("citation") == "unobservable"
+    # Another document is wrong with or without a page; the right page settles it.
+    other = Citation("other.pdf", None)
+    assert diagnose(EXPECT, Observation("40 °C", False, (GOLD,), (other,)), PAGES).failed_stage == (
+        "citation"
+    )
+    settled = diagnose(EXPECT, Observation("40 °C", False, (GOLD,), (no_page, RIGHT_PAGE)), PAGES)
+    assert settled.status("citation") == "pass"

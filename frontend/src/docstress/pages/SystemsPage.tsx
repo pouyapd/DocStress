@@ -2,7 +2,7 @@ import { CheckCircle2, CircleAlert, Cpu, Globe, ShieldCheck } from "lucide-react
 import { useState, type FormEvent } from "react";
 
 import { checkTargetUrl, type HttpCheckResult, type TargetInfo } from "../backend";
-import { pct } from "../format";
+import { count, pct } from "../format";
 import { STAGE_NAME, targetColor, targetLabel } from "../labels";
 import { targetMetrics } from "../metrics";
 import { useWorkspace } from "../state/workspace";
@@ -13,7 +13,7 @@ import { PageHeader } from "./shared";
 const GROUPS: { kind: TargetInfo["kind"][]; title: string; lead: string }[] = [
   { kind: ["system", "baseline"], title: "Systems under test", lead: "Built-in pipelines that run inside DocStress." },
   { kind: ["control"], title: "Controls", lead: "They answer from the ground truth: a failing control means a test is wrong." },
-  { kind: ["planted"], title: "Planted bugs", lead: "The baseline with one known bug each, to validate that DocStress finds it at the right stage." },
+  { kind: ["planted"], title: "Planted bugs", lead: "The reference control with one known bug each: every test it must fail, and the stage, are known in advance." },
 ];
 
 const WHERE: Record<string, string> = { cli: "command line", local: "local app", browser: "this browser" };
@@ -52,7 +52,7 @@ function TargetCard({ target }: { target: TargetInfo }) {
       </div>
       <div className="ds-kv">
         <span>In the shown run</span>
-        <span>{m ? `${pct(m.pass.rate)} of ${m.tests} tests passed · ${m.regressions} flips` : "not in this run"}</span>
+        <span>{m ? `${pct(m.pass.rate)} of ${count(m.tests, "test")} passed · ${count(m.regressions, "flip")}` : "not in this run"}</span>
       </div>
     </Card>
   );

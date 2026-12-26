@@ -18,7 +18,7 @@ The run is deterministic: the same code gives the same numbers, and CI checks th
 |---|---|
 | `reference` | control: answers from the ground truth; must pass every test |
 | `reference-blind` | the same control, exposing only its answer |
-| `naive` | an independent baseline written for DocStress: pypdf text, 500-character chunks, BM25, the best-matching sentence as the answer |
+| `naive` | a simple baseline written for this benchmark: pypdf text, 500-character chunks, BM25, the best-matching sentence as the answer |
 | `grounded` | GroundedAI, the frozen legacy system of this repository, in-process, with the settings of its public demo (hashing embedder, extractive answers, no language model). The code is that of the tag `groundedai-dev-final` (its last development version), not the older released code that the GroundedAI live demo runs |
 
 Neither system is a modern LLM-based RAG pipeline. They are small, deterministic systems that

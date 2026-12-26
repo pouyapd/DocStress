@@ -6,18 +6,23 @@ Deterministic and model-free. Verdicts:
 ``stale``      a forbidden value is stated and the expected one is not: the old fact survived;
 ``ambiguous``  both are stated, so a reader cannot tell which applies;
 ``missing``    the answer does not state the expected value (wrong figure, garbled, unrelated);
-``abstained``  the target declined to answer.
+``abstained``  the target declined to answer;
+``error``      the target broke instead of answering (see ``TargetError``).
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
 from docstress.edits import Expectation
 from docstress.values import states
 
-Verdict = Literal["correct", "stale", "ambiguous", "missing", "abstained"]
+Verdict = Literal["correct", "stale", "ambiguous", "missing", "abstained", "error"]
+
+# Marks of emphasis and code: language models write "**500** hours", readers see "500 hours".
+_MARKUP = re.compile(r"[*`]|__")
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,10 +40,15 @@ def normalise(text: str) -> str:
     return " ".join(text.split())
 
 
+def as_read(answer: str) -> str:
+    """The answer as a person sees it: Markdown emphasis removed, whitespace collapsed."""
+    return normalise(_MARKUP.sub("", answer))
+
+
 def check_answer(answer: str | None, abstained: bool, expectation: Expectation) -> AnswerCheck:
     if abstained or not answer:
         return AnswerCheck("abstained", False, ())
-    text = normalise(answer)
+    text = as_read(answer)
     expected = states(text, expectation.expected)
     forbidden = tuple(v.text for v in expectation.forbidden if states(text, v))
     if expected and not forbidden:

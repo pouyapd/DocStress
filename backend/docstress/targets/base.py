@@ -9,6 +9,9 @@ and DocStress never fills a gap by guessing: a stage the target does not expose 
 * ``Observation.citations``: the pages the target shows to the user as the source;
 * ``Observation.warned``: whether the target warned that its sources disagree (reported next to
   the verdict, never used to change it).
+
+A target that breaks (an HTTP error, a timeout, an unreadable response) raises ``TargetError``.
+The run records that as a failed test with the error as its reason, and goes on.
 """
 
 from __future__ import annotations
@@ -21,6 +24,10 @@ from typing import Any, Self
 from docstress.render import RenderedDocument
 
 
+class TargetError(RuntimeError):
+    """The system under test broke instead of answering; the message says how."""
+
+
 @dataclass(frozen=True, slots=True)
 class Passage:
     filename: str
@@ -31,7 +38,7 @@ class Passage:
 @dataclass(frozen=True, slots=True)
 class Citation:
     filename: str
-    page: int
+    page: int | None  # None: the target names the document but no page
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,9 +50,11 @@ class Observation:
     detail: dict[str, Any] = field(default_factory=dict)
     # Did the target warn the user that its sources disagree? None: it has no such warning.
     warned: bool | None = None
+    error: str | None = None  # the target broke instead of answering
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            **({"error": self.error} if self.error else {}),
             "answer": self.answer,
             "abstained": self.abstained,
             "passages": None
@@ -70,12 +79,18 @@ class Observation:
             abstained=bool(data.get("abstained")),
             passages=None
             if passages is None
-            else tuple(Passage(p["filename"], tuple(p["pages"]), p["text"]) for p in passages),
+            else tuple(
+                Passage(p["filename"], tuple(p.get("pages") or ()), p["text"]) for p in passages
+            ),
             citations=None
             if citations is None
-            else tuple(Citation(c["filename"], int(c["page"])) for c in citations),
-            detail=dict(data.get("detail", {})),
+            else tuple(
+                Citation(c["filename"], None if c.get("page") is None else int(c["page"]))
+                for c in citations
+            ),
+            detail=dict(data.get("detail") or {}),
             warned=data.get("warned"),
+            error=data.get("error"),
         )
 
 

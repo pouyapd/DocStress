@@ -166,7 +166,7 @@ export function IntervalDots({
   return (
     <div className="ds-chart-frame" ref={tipFrame}>
       {targets.length > 1 && <Legend shape="dot" items={targets.map((t) => ({ label: targetLabel(t), color: targetColor(t) }))} />}
-      <div className="ds-intervals" role="img" aria-label={caption}>
+      <div className="ds-intervals" role="group" aria-label={caption}>
         <div className="ds-interval-axis" aria-hidden="true">
           <span />
           <span className="ds-interval-scale">

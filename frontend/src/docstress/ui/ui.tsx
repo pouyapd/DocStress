@@ -230,7 +230,7 @@ export function Pagination({
   return (
     <nav className="ds-pagination" aria-label="Pages">
       <span className="ds-muted">
-        {total ? `${from}–${to} of ${total}` : "No results"}
+        {total ? `${from === to ? from : `${from}–${to}`} of ${total}` : "No results"}
       </span>
       <div className="ds-row ds-gap-1">
         <IconButton icon={ChevronLeft} label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)} />

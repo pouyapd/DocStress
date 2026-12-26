@@ -14,6 +14,7 @@ from docstress.case import CASE_FORMAT, expectation_to_dict
 from docstress.runner import Outcome, RunResult
 from docstress.stats import mcnemar_exact, wilson
 from docstress.trace import STAGES
+from docstress.wording import count
 
 REPORT_FORMAT = "docstress-report/1"
 
@@ -151,32 +152,40 @@ def format_summary(report: dict[str, Any]) -> str:
         low, high = entry["ci95"]
         return f"{entry['rate']:.0%} [{low:.0%}-{high:.0%}] ({entry['k']}/{entry['n']})"
 
-    lines = [f"Suite {report['suite']['id']}: {len(report['variants'])} variants"]
+    lines = [f"Suite {report['suite']['id']}: {count(len(report['variants']), 'variant')}"]
     for name, data in report["targets"].items():
         overall = data["overall"]
         lines.append("")
-        lines.append(f"{name}: {overall['failures']} failures in {overall['tests']} tests")
+        lines.append(
+            f"{name}: {count(overall['failures'], 'failure')} in {count(overall['tests'], 'test')}"
+        )
+        passed = {family: pct(summary["pass"]) for family, summary in data["by_family"].items()}
+        names = max(map(len, passed), default=0)
+        rates = max(map(len, passed.values()), default=0)
         for family, summary in data["by_family"].items():
-            lines.append(
-                f"  {family:<15} pass {pct(summary['pass'])}"
-                + ("" if family == "original" else f"   flip {pct(summary['flip'])}")
-            )
+            flip = "" if family == "original" else f"flip {pct(summary['flip'])}"
+            lines.append(f"  {family:<{names}}  pass {passed[family]:<{rates}}  {flip}".rstrip())
         stages = ", ".join(f"{s} {n}" for s, n in overall["failed_stage"].items() if n)
         if stages:
             lines.append(f"  failed at: {stages}")
-        if overall["upstream_unobservable"]:
+        hidden = overall["upstream_unobservable"]
+        if hidden:
+            follow = "follows" if hidden == 1 else "follow"
+            lines.append(f"  {count(hidden, 'failure')} {follow} an unobservable stage")
+        warned = overall["ambiguous_warned"]
+        if warned:
             lines.append(
-                f"  {overall['upstream_unobservable']} failures follow an unobservable stage"
+                f"  {count(warned, 'answer')} stated both values but warned that the sources "
+                "disagree"
             )
-        if overall["ambiguous_warned"]:
-            lines.append(
-                f"  {overall['ambiguous_warned']} answers stated both values but warned that "
-                "the sources disagree"
-            )
+        errors = overall["verdicts"].get("error", 0)
+        if errors:
+            lines.append(f"  {count(errors, 'test')} got an error instead of an answer")
     for comparison in report["comparisons"]:
         lines.append("")
         lines.append(
-            f"{comparison['a']} vs {comparison['b']}: {comparison['paired_tests']} paired tests,"
+            f"{comparison['a']} vs {comparison['b']}: "
+            f"{count(comparison['paired_tests'], 'paired test')},"
             f" only {comparison['a']} passed {comparison['only_a_passed']},"
             f" only {comparison['b']} passed {comparison['only_b_passed']},"
             f" exact McNemar p = {comparison['mcnemar_p']:.3g}"

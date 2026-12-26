@@ -10,7 +10,7 @@ Run on 2026-12-26. Protocol, written and frozen before the first run:
 |---|---|---|
 | Benchmark ([BENCHMARK.md](BENCHMARK.md)) | GroundedAI 58.1%, baseline 55.6% of tests passed; difference not significant (p = 0.33) | how two systems under test behave. Not DocStress's accuracy. |
 | **Diagnostic evaluation (this page)** | precision 1.000, recall 1.000 on the held-out split (details below) | how often DocStress is right when it says a system failed, and at which stage |
-| Software tests | unit and methodology tests; 75/75 end-to-end browser checks | that DocStress works as programmed. They do not show that it finds defects in other systems. |
+| Software tests | unit and methodology tests; 76/76 end-to-end browser checks | that DocStress works as programmed. They do not show that it finds defects in other systems. |
 
 The three are kept apart. This evaluation changed no test of the benchmark and no pass rate of
 the two systems.
@@ -163,6 +163,14 @@ What this means for users:
   a unit.
 * The pipeline's retriever is an oracle; real retrievers fail in more varied ways.
 * 27 held-out facts: see the cautious bound above.
+
+## Changes since this evaluation
+
+After the runs above, the answer check learned more spellings of a right value: other cases
+("3000 RPM"), short forms ("20 mins"), typographic hyphens and values in Markdown
+([CHANGELOG](../../CHANGELOG.md)). The development split and the probes were run again with that
+version and gave the same results; only the run times differ. The held-out split was not run again,
+because it is meant to be used once.
 
 ## Reproduce
 

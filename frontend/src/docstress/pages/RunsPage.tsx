@@ -2,10 +2,11 @@ import { AlertTriangle, ArrowRight, Download, Play, RotateCcw, Square, Trash2, Z
 import { useMemo, useState } from "react";
 
 import type { RunRequest } from "../backend";
-import { download, pct } from "../format";
+import { count, download, pct } from "../format";
 import { FAMILY_HINT, familyName, targetColor, targetLabel } from "../labels";
 import { EDIT_FAMILIES, isEvaluated } from "../metrics";
 import { href, navigate } from "../state/router";
+import { MAX_SAVED_RUNS } from "../state/storage";
 import { useWorkspace, type RunEntry } from "../state/workspace";
 import { Badge, Button, Card, EmptyState, IconButton, ScrollX, useNow } from "../ui/ui";
 import { PageHeader, SourceBadge, formatDuration, formatWhen, plannedTests, plannedVariants, quickRunFor } from "./shared";
@@ -77,7 +78,7 @@ export function RunsPage() {
         <div className="ds-run-layout">
           <Card
             title="New run"
-            subtitle={suite ? `${suite.title} · ${suite.documents.length} documents · ${suite.facts.length} facts` : catalogState === "loading" ? "Loading the catalog…" : "Catalog not available"}
+            subtitle={suite ? `${suite.title} · ${count(suite.documents.length, "document")} · ${count(suite.facts.length, "fact")}` : catalogState === "loading" ? "Loading the catalog…" : "Catalog not available"}
             actions={
               <div className="ds-row ds-gap-1">
                 <Button size="sm" icon={Zap} onClick={applyQuick} disabled={busy}>
@@ -142,10 +143,10 @@ export function RunsPage() {
 
             <div className="ds-run-summary">
               <div>
-                <span className="ds-big">{tests ?? "–"}</span> tests
+                <span className="ds-big">{tests ?? "–"}</span> {tests === 1 ? "test" : "tests"}
                 <span className="ds-muted">
                   {" "}
-                  · {variants ?? "–"} edited variants + the original · {targets.length} target{targets.length === 1 ? "" : "s"}
+                  · {variants === null ? "– edited variants" : count(variants, "edited variant")} + the original · {count(targets.length, "target")}
                 </span>
                 {problems.map((p) => (
                   <p key={p} className="ds-bad ds-small">
@@ -233,7 +234,7 @@ function LivePanel() {
         <span>
           {p ? (
             <>
-              <strong>{p.done}</strong> of {p.total} variants
+              <strong>{p.done}</strong> of {count(p.total, "variant")}
             </>
           ) : (
             "Preparing…"
@@ -335,12 +336,12 @@ function RunHistory() {
   );
 
   return (
-    <Card title="Run history" subtitle={ws.storageAvailable ? "Saved in this browser (newest 10). Reports never leave this machine." : "This browser cannot save runs; they last for this session."} pad={false}>
+    <Card title="Run history" subtitle={ws.storageAvailable ? `Saved in this browser (newest ${MAX_SAVED_RUNS}). Reports never leave this machine.` : "This browser cannot save runs; they last for this session."} pad={false}>
       {rows.length === 0 ? (
         <EmptyState icon={Play} title="No runs yet" />
       ) : (
         <ScrollX label="Run history table">
-          <table className="ds-table">
+          <table className="ds-table ds-table-lines">
             <thead>
               <tr>
                 <th scope="col">Run</th>
@@ -366,10 +367,12 @@ function RunHistory() {
               {rows.map(({ r, evaluated, failures, name }) => (
                 <tr key={r.id} aria-current={ws.activeRun?.id === r.id ? "true" : undefined}>
                   <th scope="row">
-                    <button type="button" className="ds-link-btn" onClick={() => ws.setActiveRun(r.id)}>
-                      {r.source === "sample" ? "Sample run" : r.label}
-                    </button>
-                    {ws.activeRun?.id === r.id && <Badge tone="accent">shown</Badge>}
+                    <span className="ds-row ds-gap-1">
+                      <button type="button" className="ds-link-btn" onClick={() => ws.setActiveRun(r.id)}>
+                        {r.source === "sample" ? "Sample run" : r.label}
+                      </button>
+                      {ws.activeRun?.id === r.id && <Badge tone="accent">shown</Badge>}
+                    </span>
                   </th>
                   <td>{r.report.suite.title}</td>
                   <td>

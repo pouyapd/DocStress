@@ -76,6 +76,11 @@ PAGES = {
 }
 # Unit keys of the suite files that a reader must never see: "25 day" is written "25 days".
 RAW_UNIT = re.compile(r"\d (?:C|F|h|min|s|day|week|month|%)$")
+# "1 failures", "0 of 1 tests"; not "11 failures" and not "0.1 tests".
+WRONG_COUNT = re.compile(
+    r"(?<![\d.,])1 (?:edited |paired )?(?:tests|failures|variants|facts|documents|blocks|targets"
+    r"|flips|questions|pages|runs|edit families|edits|values|cases)\b"
+)
 # The first run in the browser downloads and starts Pyodide.
 RUN_TIMEOUT_MS = 420_000
 STEP_TIMEOUT_MS = 30_000
@@ -305,6 +310,41 @@ def _suite_contents(page: Any, base: str) -> tuple[int, list[str]]:
     return count, problems
 
 
+def _single_test(report: dict[str, Any]) -> dict[str, Any]:
+    """The report with one failing test left: every count in the app is then one or zero."""
+    row = next(r for r in report["results"] if r["target"] == "naive" and r["flipped"])
+    return {
+        **report,
+        "variants": [v for v in report["variants"] if v["id"] == row["variant"]],
+        "targets": {row["target"]: report["targets"][row["target"]]},
+        "results": [row],
+        "comparisons": [],
+    }
+
+
+def _wrong_counts(page: Any, base: str) -> list[str]:
+    """Counts of one written as several, in the texts and labels of every page."""
+    found = []
+    for route in PAGES:
+        _go(page, base, route)
+        for view in ("", " (matrix)") if route == "failures" else ("",):
+            if view:
+                page.get_by_role("button", name="Fact × edit matrix").click()
+            page.wait_for_timeout(300)
+            texts = page.evaluate(
+                """() => {
+                    const names = ["aria-label", "title", "data-hint"];
+                    const labelled = [...document.querySelectorAll(names.map((n) => `[${n}]`))];
+                    const labels = labelled.flatMap((e) => names.map((n) => e.getAttribute(n)));
+                    return [document.body.innerText, ...labels.filter(Boolean)];
+                }"""
+            )
+            found += [
+                f"{route}{view}: {m.group(0)}" for text in texts for m in WRONG_COUNT.finditer(text)
+            ]
+    return found
+
+
 def _record_clock(page: Any) -> None:
     """Keep every text the clock of the live run shows, from its first appearance."""
     page.evaluate(
@@ -438,7 +478,7 @@ def journey(
     _suite_select(page).select_option(RUN_SUITE)
     before = set(_options(_run_select(page)))
     page.get_by_role("button", name="Quick preset").click()
-    summary = page.get_by_text(re.compile(r"\d+ tests · \d+ edited variants")).first.inner_text()
+    summary = page.get_by_text(re.compile(r"\d+ tests? · \d+ edited variants?")).first.inner_text()
     expected_tests = int(summary.split(" tests")[0])
     # The page stays open for a moment first, as it does while a user picks the settings.
     _record_clock(page)
@@ -649,6 +689,19 @@ def journey(
     file_input.set_input_files(str(broken))
     page.get_by_text("Could not open the report").first.wait_for(timeout=STEP_TIMEOUT_MS)
     checks.check("an invalid file is refused with a message", True)
+    single = work / "single-test.json"
+    single.write_text(json.dumps(_single_test(report)), encoding="utf-8")
+    file_input.set_input_files(str(single))
+    # An opened report becomes the run shown.
+    _wait_select(page, f"s => s.selectedOptions[0]?.textContent.includes('{single.name}')")
+    wrong = _wrong_counts(page, base)
+    _go(page, base, "failures")
+    checks.check(
+        "a report with one failing test reads right on every page ('1 failure')",
+        "1 failure in 1 test" in _main(page) and not wrong,
+        "; ".join(wrong[:6]),
+    )
+    _go(page, base, "reports")
 
     # ------------------------------------------------------------ analytics
     _run_select(page).select_option(f"sample-{RUN_SUITE}")
@@ -667,7 +720,7 @@ def journey(
         page.locator("main").get_by_text("Naive baseline").count() < shown,
     )
     naive.check()
-    cells = page.locator("main button[aria-label*='tests fail first at this stage']")
+    cells = page.locator("main button[aria-label*=' first at this stage']")
     labels = cells.evaluate_all("cells => cells.map(c => c.getAttribute('aria-label'))")
     # A cell with failures: an empty cell has nothing to open.
     busy = next(i for i, text in enumerate(labels) if re.search(r": [1-9]\d* of ", text))

@@ -17,6 +17,7 @@ import {
   type ShrinkResult,
 } from "../backend";
 import type { BrowserBackend } from "../browserBackend";
+import { count } from "../format";
 import { caseFromReport, type Report } from "../types";
 import { sameReport } from "./reportIdentity";
 import { navigate, parseHash } from "./router";
@@ -118,9 +119,9 @@ function runLabel(request: RunRequest, report: Report): string {
   const families = request.families?.length;
   const facts = request.facts?.length;
   return [
-    `${targets} target${targets === 1 ? "" : "s"}`,
-    families && families < 6 ? `${families} edit famil${families === 1 ? "y" : "ies"}` : "all edits",
-    facts ? `${facts} fact${facts === 1 ? "" : "s"}` : null,
+    count(targets, "target"),
+    families && families < 6 ? count(families, "edit family", "edit families") : "all edits",
+    facts ? count(facts, "fact") : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -147,7 +148,6 @@ const SELECTED_RUN_KEY = "docstress.selectedRun";
 const SELECTED_SUITE_KEY = "docstress.suite";
 export const DEFAULT_SUITE = "arden_hx200";
 
-/** The id of a suite's precomputed sample run. */
 /**
  * An HTTP case calls /reset on its system and uploads documents there, and a report can come from
  * someone else. Show the URL and ask first. Returns the confirmed URL, undefined for built-in
@@ -162,6 +162,7 @@ function confirmHttpCase(caseJson: Record<string, unknown>): string | undefined 
   return ok ? url : false;
 }
 
+/** The id of a suite's precomputed sample run. */
 export function sampleRunId(suiteId: string): string {
   return `sample-${suiteId}`;
 }
@@ -265,7 +266,7 @@ export function WorkspaceProvider({ backend, samplesUrl, catalogUrl, initialRuns
         const targets = Object.keys(report.targets).length;
         const entry: RunEntry = {
           id,
-          label: `Sample run: all edit families, ${targets} targets`,
+          label: `Sample run: all edit families, ${count(targets, "target")}`,
           source: "sample",
           createdAt: null,
           durationMs: null,
@@ -456,7 +457,7 @@ export function WorkspaceProvider({ backend, samplesUrl, catalogUrl, initialRuns
         notify({
           tone: "success",
           title: "Run finished",
-          body: `${report.results.length} tests, ${failures} failure${failures === 1 ? "" : "s"}, in ${Math.round((endedAt - startedAt) / 1000)} s.`,
+          body: `${count(report.results.length, "test")}, ${count(failures, "failure")}, in ${Math.round((endedAt - startedAt) / 1000)} s.`,
         });
       } catch (error) {
         const cancelled = error instanceof RunCancelledError;

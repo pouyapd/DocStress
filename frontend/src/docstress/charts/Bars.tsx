@@ -1,7 +1,7 @@
 /** Horizontal bars with direct labels: one panel per metric, one bar per target. */
-import { pct } from "../format";
+import { count, failuresStarting, pct } from "../format";
 import { STAGE_LETTER, STAGE_NAME, stageColor, targetColor, targetLabel } from "../labels";
-import type { TargetMetrics } from "../metrics";
+import { unmeasured, type TargetMetrics } from "../metrics";
 import { STAGES, type Rate } from "../types";
 import { ChartTable, Legend, ciLabel, rateLabel, useTip } from "./common";
 
@@ -63,10 +63,7 @@ export function MetricBars({ metrics, panels }: { metrics: TargetMetrics[]; pane
                           aria-hidden="true"
                         />
                       )}
-                      <span
-                        className="ds-bar"
-                        style={{ width: `${((value ?? 0) / max) * 100}%`, background: targetColor(m.target) }}
-                      />
+                      {value ? <span className="ds-bar" style={{ width: `${(value / max) * 100}%`, background: targetColor(m.target) }} /> : null}
                     </span>
                     <span className="ds-bar-value">{text}</span>
                   </div>
@@ -102,7 +99,7 @@ export function StageStack({ metrics }: { metrics: TargetMetrics[] }) {
       <div className="ds-stack-rows">
         {metrics.map((m) => (
           <div key={m.target} className="ds-stack-row">
-            <span className="ds-stack-label">
+            <span className="ds-stack-label" title={targetLabel(m.target)}>
               <span className="ds-dot" style={{ background: targetColor(m.target) }} aria-hidden="true" />
               {targetLabel(m.target)}
             </span>
@@ -117,9 +114,8 @@ export function StageStack({ metrics }: { metrics: TargetMetrics[] }) {
                       {targetLabel(m.target)} · {STAGE_NAME[stage]}
                     </div>
                     <div className="ds-tip-row">
-                      <strong>{n}</strong>
                       <span>
-                        of {m.failures} failures start at {STAGE_NAME[stage].toLowerCase()} ({pct(n / m.failures)})
+                        {failuresStarting(n, m.failures)} at {STAGE_NAME[stage].toLowerCase()} ({pct(n / m.failures)})
                       </span>
                     </div>
                   </>
@@ -131,7 +127,7 @@ export function StageStack({ metrics }: { metrics: TargetMetrics[] }) {
                     role="img"
                     tabIndex={0}
                     style={{ width: `${(n / max) * 100}%`, background: stageColor(stage) }}
-                    aria-label={`${targetLabel(m.target)}: ${n} failures start at ${STAGE_NAME[stage]}`}
+                    aria-label={`${targetLabel(m.target)}: ${failuresStarting(n, m.failures)} at ${STAGE_NAME[stage].toLowerCase()}`}
                     onMouseMove={(event) => showTip(event, content)}
                     onMouseLeave={hideTip}
                     onFocus={(event) => showTip(event.currentTarget.getBoundingClientRect(), content)}
@@ -163,7 +159,7 @@ export function StageSuccessBars({ metrics }: { metrics: TargetMetrics }) {
     <div className="ds-chart-frame" ref={tipFrame}>
       <div className="ds-stage-success">
         {metrics.stages.map((s) => {
-          const observed = s.passed + s.failed;
+          const gap = unmeasured(s);
           const content = (
             <>
               <div className="ds-tip-title">{STAGE_NAME[s.stage]}</div>
@@ -172,7 +168,7 @@ export function StageSuccessBars({ metrics }: { metrics: TargetMetrics }) {
                 <span>passed</span>
               </div>
               <div className="ds-tip-note">{ciLabel(s.rate)}</div>
-              {s.hidden > 0 && <div className="ds-tip-note">{s.hidden} tests: not exposed by the target</div>}
+              {s.hidden > 0 && <div className="ds-tip-note">{count(s.hidden, "test")}: not exposed by the target</div>}
               {s.latent > 0 && <div className="ds-tip-note">{s.latent} failed although the answer was right (latent)</div>}
             </>
           );
@@ -181,7 +177,7 @@ export function StageSuccessBars({ metrics }: { metrics: TargetMetrics }) {
               key={s.stage}
               className="ds-bar-row ds-bar-row-labelled"
               tabIndex={0}
-              aria-label={`${STAGE_NAME[s.stage]}: ${observed ? rateLabel(s.rate) : "not exposed"}`}
+              aria-label={`${STAGE_NAME[s.stage]}: ${gap ?? rateLabel(s.rate)}`}
               onMouseMove={(event) => showTip(event, content)}
               onMouseLeave={hideTip}
               onFocus={(event) => showTip(event.currentTarget.getBoundingClientRect(), content)}
@@ -194,9 +190,9 @@ export function StageSuccessBars({ metrics }: { metrics: TargetMetrics }) {
                 {STAGE_NAME[s.stage]}
               </span>
               <span className="ds-bar-track">
-                <span className="ds-bar" style={{ width: `${(s.rate.rate ?? 0) * 100}%`, background: stageColor(s.stage) }} />
+                {s.rate.rate ? <span className="ds-bar" style={{ width: `${s.rate.rate * 100}%`, background: stageColor(s.stage) }} /> : null}
               </span>
-              <span className="ds-bar-value">{observed ? pct(s.rate.rate) : "not exposed"}</span>
+              <span className="ds-bar-value">{gap ?? pct(s.rate.rate)}</span>
             </div>
           );
         })}

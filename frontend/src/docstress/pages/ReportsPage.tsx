@@ -2,7 +2,7 @@ import { Download, FileJson, FileSpreadsheet, FileUp, Printer, Repeat2 } from "l
 import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { StageHeatmap } from "../charts/StageHeatmap";
-import { caseFileName, count, download, downloadText, pct } from "../format";
+import { andList, caseFileName, count, download, downloadText, interval, pct } from "../format";
 import { STAGE_NAME, familyName, targetColor, targetLabel } from "../labels";
 import {
   EDIT_FAMILIES,
@@ -14,42 +14,62 @@ import {
   resultsCsv,
   targetKind,
   targetMetrics,
+  topStages,
   type TargetMetrics,
 } from "../metrics";
 import { href, navigate } from "../state/router";
 import { useWorkspace, type RunEntry } from "../state/workspace";
-import { STAGES, caseFromReport, type Rate, type Report, type Stage } from "../types";
+import { STAGES, caseFromReport, type Rate, type Report } from "../types";
 import { Button, Card, EmptyState, Pagination, ScrollX } from "../ui/ui";
 import { NoRun, PageHeader, SourceBadge, SyntheticBadge, formatDuration, formatWhen } from "./shared";
 
 function ci(rate: Rate): string {
-  return rate.ci95 ? `${pct(rate.ci95[0])}–${pct(rate.ci95[1])}` : "–";
+  return rate.ci95 ? interval(rate.ci95) : "–";
 }
 
-function topStage(m: TargetMetrics): { stage: Stage; n: number } | null {
-  let best: { stage: Stage; n: number } | null = null;
-  for (const stage of STAGES) if (m.failedAt[stage] > (best?.n ?? 0)) best = { stage, n: m.failedAt[stage] };
-  return best;
+/** "answer", or "retrieval and answer" in a tie: the stage where most failures of the target start. */
+function topStageNames(m: TargetMetrics): string {
+  return andList(topStages(m).map((s) => STAGE_NAME[s].toLowerCase()));
+}
+
+/** What the edits did to the tests the target got right before them. */
+function editSentence({ robustness: { n }, regressions }: TargetMetrics): string {
+  if (!n) return "";
+  if (n === 1) return `The one edited test it got right on the original documents ${regressions ? "failed" : "also passed"} after the edit.`;
+  return `Of the ${n} edited tests it got right on the original documents, ${regressions || "none"} failed after the edit.`;
+}
+
+/** Where the failures of the target start. */
+function stageSentence(m: TargetMetrics): string {
+  const top = topStages(m);
+  if (!top.length) return "";
+  const n = m.failedAt[top[0]!];
+  if (m.failures === 1) return `The failure starts at ${topStageNames(m)}.`;
+  if (n === m.failures) return `All ${n} failures start at ${topStageNames(m)}.`;
+  return `Failures start most often at ${topStageNames(m)} (${n} of ${m.failures}${top.length > 1 ? " each" : ""}).`;
+}
+
+/** The edit family with the lowest pass rate, or the families in a tie; silent when all are equal. */
+function familySentence(report: Report, target: string): string {
+  const families = familyPerformance(report, target).filter((f) => f.family !== "original");
+  const lowest = Math.min(...families.map((f) => f.pass.rate ?? 1));
+  const weakest = families.filter((f) => f.pass.rate === lowest);
+  if (!weakest.length || weakest.length === families.length) return "";
+  const names = andList(weakest.map((f) => familyName(f.family).toLowerCase()));
+  const tests = weakest.reduce((sum, f) => sum + f.pass.n, 0);
+  return `Weakest edit ${weakest.length === 1 ? "family" : "families"}: ${names} (${pct(lowest)} passed, ${count(tests, "test")}).`;
 }
 
 /** Plain sentences built from the report; every number is a count of test results. */
 function executiveSummary(report: Report): string[] {
   const lines: string[] = [];
   for (const m of rankTargets(report)) {
-    const family = familyPerformance(report, m.target)
-      .filter((f) => f.family !== "original" && f.pass.n > 0)
-      .sort((a, b) => (a.pass.rate ?? 0) - (b.pass.rate ?? 0))[0];
-    const stage = topStage(m);
     lines.push(
       [
-        `${targetLabel(m.target)} passed ${m.pass.k} of ${m.pass.n} tests (${pct(m.pass.rate)}, 95% CI ${ci(m.pass)}).`,
-        m.robustness.n
-          ? `Of the ${m.robustness.n} edited tests it got right on the original documents, ${m.regressions} failed after the edit.`
-          : "",
-        stage ? `Most failures start at ${STAGE_NAME[stage.stage].toLowerCase()} (${stage.n} of ${m.failures}).` : "",
-        family && (family.pass.rate ?? 1) < 1
-          ? `Weakest edit family: ${familyName(family.family).toLowerCase()} (${pct(family.pass.rate)} passed, ${family.pass.n} tests).`
-          : "",
+        `${targetLabel(m.target)} passed ${m.pass.k} of ${count(m.pass.n, "test")} (${pct(m.pass.rate)}, 95% CI ${ci(m.pass)}).`,
+        editSentence(m),
+        stageSentence(m),
+        familySentence(report, m.target),
       ]
         .filter(Boolean)
         .join(" "),
@@ -60,17 +80,16 @@ function executiveSummary(report: Report): string[] {
     const m = targetMetrics(report, t);
     lines.push(
       m.failures === 0
-        ? `${targetLabel(t)} passed all ${m.tests} tests, so the tests are consistent with their ground truth.`
-        : `Warning: ${targetLabel(t)} failed ${m.failures} tests. A failing control points to a broken test, not a broken target.`,
+        ? `${targetLabel(t)} passed ${m.tests === 1 ? "its only test" : `all ${m.tests} tests`}, so the tests are consistent with their ground truth.`
+        : `Warning: ${targetLabel(t)} failed ${count(m.failures, "test")}. A failing control points to a broken test, not a broken target.`,
     );
   }
   const planted = Object.keys(report.targets).filter((t) => targetKind(t) === "planted");
   for (const t of planted) {
     const m = targetMetrics(report, t);
-    const stage = topStage(m);
     lines.push(
       m.failures
-        ? `${targetLabel(t)}: the planted bug was caught in ${m.failures} tests, most often at ${stage ? STAGE_NAME[stage.stage].toLowerCase() : "an unattributed stage"}.`
+        ? `${targetLabel(t)}: the planted bug was caught in ${count(m.failures, "test")}${m.failures > 1 ? ", most often" : ""} at ${topStageNames(m) || "an unattributed stage"}.`
         : `${targetLabel(t)}: the planted bug was not caught in this run (its edit family may not be selected).`,
     );
   }
@@ -169,7 +188,7 @@ function RunReport({ run, actions }: { run: RunEntry; actions: ReactNode }) {
         }
       />
 
-      <Card title="Executive summary" subtitle={`${count(report.results.length, "test")} on ${facts} of the ${suiteFacts} facts of a synthetic suite`}>
+      <Card title="Executive summary" subtitle={`${count(report.results.length, "test")} on ${facts} of the ${count(suiteFacts, "fact")} of a synthetic suite`}>
         <ul className="ds-summary-list">
           {summary.map((line) => (
             <li key={line}>{line}</li>
@@ -181,7 +200,7 @@ function RunReport({ run, actions }: { run: RunEntry; actions: ReactNode }) {
             <ul className="ds-summary-list">
               {report.comparisons.map((c) => (
                 <li key={`${c.a}-${c.b}`}>
-                  {targetLabel(c.a)} vs {targetLabel(c.b)} on {c.paired_tests} paired tests: only {targetLabel(c.a)} passed{" "}
+                  {targetLabel(c.a)} vs {targetLabel(c.b)} on {count(c.paired_tests, "paired test")}: only {targetLabel(c.a)} passed{" "}
                   {c.only_a_passed}, only {targetLabel(c.b)} passed {c.only_b_passed}; exact McNemar p ={" "}
                   {c.mcnemar_p < 0.001 ? c.mcnemar_p.toExponential(1) : c.mcnemar_p.toFixed(3)}
                   {c.mcnemar_p >= 0.05 ? " (this run does not separate them)." : "."}
@@ -194,7 +213,7 @@ function RunReport({ run, actions }: { run: RunEntry; actions: ReactNode }) {
 
       <Card title="Comparative metrics" subtitle="Rates with 95% Wilson intervals; failures counted at the stage where they start; – where a target does not expose a stage" pad={false}>
         <ScrollX label="Comparative metrics table">
-          <table className="ds-table">
+          <table className="ds-table ds-table-lines">
             <thead>
               <tr>
                 <th scope="col">Target</th>
@@ -299,7 +318,7 @@ function RunReport({ run, actions }: { run: RunEntry; actions: ReactNode }) {
         ) : (
           <>
             <ScrollX label="Regressions table">
-              <table className="ds-table">
+              <table className="ds-table ds-table-lines">
                 <thead>
                   <tr>
                     <th scope="col">ID</th>
@@ -327,7 +346,7 @@ function RunReport({ run, actions }: { run: RunEntry; actions: ReactNode }) {
                       <td>{report.suite.facts[f.row.fact]?.label ?? f.row.fact}</td>
                       <td className="ds-mono">{f.row.expectation.expected}</td>
                       <td className="ds-clip" title={f.row.observation.answer ?? ""}>
-                        {f.row.observation.abstained ? <em>abstained</em> : (f.row.observation.answer ?? "–")}
+                        {f.row.observation.error ? <em>error</em> : f.row.observation.abstained ? <em>abstained</em> : (f.row.observation.answer ?? "–")}
                       </td>
                       <td>{f.row.diagnosis.failed_stage ? STAGE_NAME[f.row.diagnosis.failed_stage] : "–"}</td>
                       <td className="ds-no-print">
