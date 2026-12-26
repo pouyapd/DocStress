@@ -39,6 +39,12 @@
 - **New:** `docstress run --system NAME=URL` tests your system under its own name, and several
   systems in one run; `--timeout` sets how long to wait for each call.
 - **New:** component, engine and end-to-end tests for all of these.
+- **New:** `docstress compare OLD NEW` lists what a new version of a system breaks and fixes, test by
+  test, and `docstress run --fail-under PERCENT` sets a lowest pass rate. Both set the exit status, so
+  a build can stop on them. Until now a run always ended with status 0.
+- **New:** `docs/docstress/RELATED_WORK.md`: the closest research and tools, when to use them instead,
+  and what DocStress adds. Testing RAG systems by changing their documents is not a new idea, and
+  the documents did not say so.
 - **New:** `examples/systems/`: two question answering systems to test, built from the official
   tutorials of LangChain and LlamaIndex with a local language model, and a small server to copy for
   your own. The protocol of a study with them is in `evaluation/external-systems/PROTOCOL.md`; it was

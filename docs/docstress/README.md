@@ -196,9 +196,40 @@ docstress shrink runs/demo/cases/<case>.json --out smaller.json
 docstress validate --suite vela_centrifuge   # planted-bug validation
 docstress serve --target naive --port 8765          # a target over HTTP
 docstress run --system my-rag=http://127.0.0.1:8765 --out runs/http     # your system, by name
+docstress compare runs/old runs/new                 # what a new version breaks and fixes
 ```
 
 `run` writes `report.json` and one case file per failure, and prints the summary above.
+
+### In a pipeline
+
+`run` and `compare` set the exit status, so a build can stop when a change to your system makes it
+worse:
+
+```yaml
+# GitHub Actions; an earlier step has started your system with the four endpoints
+- run: pip install "git+https://github.com/pouyapd/DocStress.git#subdirectory=backend"
+- run: docstress run --system my-rag=http://127.0.0.1:8001 --out runs/new --fail-under 80
+- run: docstress compare tests/docstress-baseline.json runs/new --max-new-failures 2
+```
+
+* `--fail-under 80` stops when a system passes less than 80% of its tests.
+* `compare` pairs every test of two reports of the same suite. It stops when more tests than
+  allowed (none by default) passed in the old report and fail in the new one, and it prints each of
+  them. With the two built-in systems as "old" and "new" on `arden_hx200`:
+
+```
+naive -> grounded: 134 tests in both reports
+  passed in both 59, failed in both 33, 27 fixes, 15 new failures (exact McNemar p = 0.0884)
+  new failure: original, q_weight
+    answer: does not state 86 kg
+  new failure: superseded_edition/max_pressure, q_max_pressure
+    answer: states both 10 bar and 8 bar; the target warned that its sources disagree
+  ...
+```
+
+The answers of a language model can differ between two runs of the same version. Run it twice and
+`compare` the reports to see by how much, then choose `--max-new-failures`.
 
 ## Interface
 
@@ -282,6 +313,11 @@ the local app replays or shrinks such a case, it shows the URL and asks for conf
 <img src="screenshots/mobile-overview.png" alt="Overview on a phone" width="240"> <img src="screenshots/mobile-failures.png" alt="Failure Explorer on a phone" width="240">
 
 The pictures are taken by `scripts/e2e_docstress.py --screenshots docs/docstress/screenshots`.
+
+## Related work
+
+Changing documents to test RAG systems is an established idea. [RELATED_WORK.md](RELATED_WORK.md)
+names the closest papers and tools, says when to use them instead, and what DocStress adds.
 
 ## Writing a suite
 

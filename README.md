@@ -14,6 +14,7 @@
   <a href="docs/docstress/BENCHMARK.md">Benchmark</a> ·
   <a href="docs/docstress/DIAGNOSTIC_EVALUATION.md">Accuracy of DocStress</a> ·
   <a href="docs/docstress/SUITES.md">Test suites</a> ·
+  <a href="docs/docstress/RELATED_WORK.md">Related work</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -70,6 +71,12 @@ and the stage attribution points to the part of the pipeline to fix. Planted-bug
 that DocStress itself finds what it should: each planted bug is found at its own stage in every
 test where it can show, with no false alarms.
 
+**What is new here, and what is not.** Testing RAG systems by changing their documents is published
+research, on real data and at a larger scale than here. DocStress adds edits that reach the page
+layout of a PDF, a stage for every failure and case files that replay, for one narrow kind of
+question. [Related work](docs/docstress/RELATED_WORK.md) names the closest papers and tools and says
+when to use them instead.
+
 ## Try it in your browser
 
 **[pouyapd.github.io/DocStress](https://pouyapd.github.io/DocStress/)**: no
@@ -103,10 +110,12 @@ docstress run --target reference --target naive --target grounded --out runs/dem
 docstress replay runs/demo/cases/<case>.json            # same PDFs, same diagnosis?
 docstress shrink runs/demo/cases/<case>.json --out smaller.json
 docstress validate                                      # planted-bug validation
+docstress compare runs/old runs/new                     # what a new version breaks and fixes
 ```
 
 `run` prints pass and flip rates per edit family and writes `report.json` and one case file per
-failure. All options: `docstress run --help`.
+failure. `run --fail-under 80` and `compare` set the exit status, so a build can stop on them
+([in a pipeline](docs/docstress/README.md#in-a-pipeline)). All options: `docstress run --help`.
 
 **The app.** The same engine with a web interface (Node.js 24 to build it):
 
