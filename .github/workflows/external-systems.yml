@@ -1,0 +1,103 @@
+name: External systems
+
+# DocStress on two question answering systems that this project did not write, each with a local
+# language model: the study of evaluation/external-systems/PROTOCOL.md, started by hand. A pull
+# request that changes the examples runs a small part of it with a small model, as a smoke test.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "examples/systems/**"
+      - ".github/workflows/external-systems.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: external-systems-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    name: ${{ matrix.system.id }}, ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        system:
+          - { id: langchain, name: LangChain example, port: 8001 }
+          - { id: llamaindex, name: LlamaIndex example, port: 8002 }
+        suite: ${{ fromJSON(github.event_name == 'pull_request' && '["kestrel_sla"]' || '["arden_hx200", "harbor_ebike", "kestrel_sla", "northwind_handbook", "orchard_fire_safety", "vela_centrifuge"]') }}
+    services:
+      ollama:
+        image: ollama/ollama:0.40.26
+        ports: ["11434:11434"]
+        env:
+          OLLAMA_NUM_PARALLEL: 1
+    env:
+      SYSTEM: ${{ matrix.system.name }}
+      SUITE: ${{ matrix.suite }}
+      URL: http://127.0.0.1:${{ matrix.system.port }}
+      # The study uses the model of the LlamaIndex tutorial; the smoke test one that loads fast.
+      MODEL: ${{ github.event_name == 'pull_request' && 'qwen2.5:0.5b' || 'llama3.1:8b' }}
+      PART: ${{ github.event_name == 'pull_request' && '--fact maintenance_notice --family superseded_edition' || '' }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install DocStress and the system, each in its own environment
+        run: |
+          mkdir run
+          python -m venv env-docstress
+          env-docstress/bin/pip install --quiet --no-deps -r backend/requirements/dev.txt
+          env-docstress/bin/pip install --quiet --no-deps -e backend
+          python -m venv env-system
+          env-system/bin/pip install --quiet -r examples/systems/requirements-${{ matrix.system.id }}.txt
+          env-system/bin/pip freeze > run/requirements.txt
+      - name: Load the language model
+        run: |
+          curl -fsS localhost:11434/api/pull -d "{\"model\": \"$MODEL\", \"stream\": false}"
+          curl -fsS localhost:11434/api/tags | jq '.models[0] | {name, digest, details}' | tee run/model.json
+      - name: The model is the one of the protocol
+        if: github.event_name != 'pull_request'
+        run: jq -e '.digest == "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e"' run/model.json
+      - name: Start the system
+        run: |
+          env-system/bin/python examples/systems/${{ matrix.system.id }}_app.py \
+            --port ${{ matrix.system.port }} --model "$MODEL" > run/server.log 2>&1 &
+          timeout 600 bash -c 'until curl -s -o /dev/null "$URL"; do sleep 2; done'
+      - name: Run the suite
+        run: |
+          started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          env-docstress/bin/docstress run --suite "$SUITE" --system "$SYSTEM=$URL" --timeout 900 --out run $PART
+          embeddings=$(for ref in $(find ~/.cache -path '*/models--*/refs/main'); do
+            echo "$(grep -o 'models--[^/]*' <<< "$ref")@$(cat "$ref")"; done)
+          jq -n --arg system "$SYSTEM" --arg suite "$SUITE" \
+            --arg commit "$GITHUB_SHA" --arg workflow_run "$GITHUB_RUN_ID" \
+            --arg started "$started" --argjson seconds "$SECONDS" \
+            --arg cpu "$(lscpu | sed -n 's/^Model name: *//p')" \
+            --arg ollama "$(curl -fsS localhost:11434/api/version | jq -r .version)" \
+            --argjson model "$(cat run/model.json)" \
+            --arg embeddings "$embeddings" \
+            '$ARGS.named' | tee run/job.json
+      - name: The system answered, and showed its text and its passages
+        if: github.event_name == 'pull_request'
+        run: |
+          jq -e '[.results[].diagnosis | .verdict != "error" and (.stages | map({(.stage): .status}) | add
+            | .extraction != "unobservable" and .retrieval != "unobservable")] | length == 2 and all' run/report.json
+      - name: Run the failure cases again
+        continue-on-error: true
+        timeout-minutes: 150
+        run: |
+          shopt -s nullglob
+          cases=(run/cases/*.json)
+          if [ ${#cases[@]} -gt 0 ]; then env-docstress/bin/docstress replay "${cases[@]}" | tee run/replays.txt; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.system.id }}-${{ matrix.suite }}
+          path: run/

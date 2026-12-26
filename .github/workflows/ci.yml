@@ -39,8 +39,8 @@ jobs:
         run: |
           ruff check groundedai docstress tests
           ruff format --check groundedai docstress tests
-          ruff check --config pyproject.toml ../scripts ../tools ../evaluation/scripts ../training
-          ruff format --config pyproject.toml --check ../scripts ../tools ../evaluation/scripts ../training
+          ruff check --config pyproject.toml ../scripts ../tools ../evaluation/scripts ../training ../examples
+          ruff format --config pyproject.toml --check ../scripts ../tools ../evaluation/scripts ../training ../examples
       - name: Type check
         run: mypy
       - name: Tests (SQLite, deterministic providers, offline)
