@@ -1,4 +1,4 @@
-"""Command line: run, replay, shrink, validate, serve, ui, suites."""
+"""Command line: run, compare, replay, shrink, validate, serve, ui, suites."""
 
 from __future__ import annotations
 
@@ -7,11 +7,13 @@ import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from docstress.case import load_case, make_case, replay, save_case
+from docstress.compare import compare, format_comparison
 from docstress.edits import FAMILIES, generate_variants
 from docstress.model import BUILTIN_SUITES, Suite, builtin_suite, load_suite
-from docstress.report import build_report, format_summary
+from docstress.report import REPORT_FORMAT, build_report, format_summary
 from docstress.runner import TargetSpec, run_suite
 from docstress.targets import TARGETS, TargetError
 from docstress.targets.http import check_url
@@ -80,7 +82,39 @@ def _run(args: argparse.Namespace) -> int:
         saved += 1
     print(format_summary(report))
     print(f"\nReport: {out / 'report.json'}; {count(saved, 'failure case')} in {out / 'cases'}")
-    return 0
+    if args.fail_under is None:
+        return 0
+    low = {
+        name: 100 * target["overall"]["pass"]["rate"]
+        for name, target in report["targets"].items()
+        if 100 * target["overall"]["pass"]["rate"] < args.fail_under
+    }
+    for name, passed in low.items():
+        print(f"{name} passed {passed:.1f}% of its tests, less than {args.fail_under:g}%")
+    return 1 if low else 0
+
+
+def _report(name: str) -> dict[str, Any]:
+    """A saved report, by its file or by the folder of the run."""
+    path = Path(name)
+    path = path / "report.json" if path.is_dir() else path
+    try:
+        report: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"{path} is not a readable report: {error}") from error
+    if not isinstance(report, dict) or report.get("format") != REPORT_FORMAT:
+        raise SystemExit(f"{path} is not a DocStress report")
+    return report
+
+
+def _compare(args: argparse.Namespace) -> int:
+    old, new = _report(args.old), _report(args.new)
+    try:
+        comparisons = compare(old, new)
+    except ValueError as error:
+        raise SystemExit(f"Nothing to compare: {error}") from error
+    print("\n\n".join(format_comparison(c) for c in comparisons))
+    return 1 if any(len(c.broken) > args.max_new_failures for c in comparisons) else 0
 
 
 def _replay(args: argparse.Namespace) -> int:
@@ -184,7 +218,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--fact", action="append", help="only edits of this fact (repeatable)")
     run.add_argument("--out", default="docstress-run", help="output folder")
     run.add_argument("--quiet", action="store_true")
+    run.add_argument(
+        "--fail-under",
+        type=float,
+        metavar="PERCENT",
+        help="exit with status 1 if a system passes less than this share of its tests",
+    )
     run.set_defaults(handler=_run)
+
+    versions = commands.add_parser(
+        "compare", help="what a new version of a system breaks: two reports of one suite"
+    )
+    versions.add_argument("old", help="report.json, or the output folder, of the earlier run")
+    versions.add_argument("new", help="the same for the later run")
+    versions.add_argument(
+        "--max-new-failures",
+        type=int,
+        default=0,
+        metavar="N",
+        help="exit with status 1 if a system has more new failures than this (0)",
+    )
+    versions.set_defaults(handler=_compare)
 
     again = commands.add_parser("replay", help="run saved failure cases again")
     again.add_argument("case", nargs="+", help="case JSON files")
