@@ -5,6 +5,10 @@
 </p>
 
 <p align="center">
+  <sub>DocStress (evolved from GroundedAI): <a href="#relation-to-groundedai">one project in two phases</a></sub>
+</p>
+
+<p align="center">
   <a href="https://pouyapd.github.io/DocStress/"><b>Try it in your browser</b></a> ·
   <a href="docs/docstress/README.md">Method</a> ·
   <a href="docs/docstress/BENCHMARK.md">Benchmark</a> ·
@@ -114,15 +118,16 @@ docstress ui                                            # http://127.0.0.1:8770
 
 **Test your own system.** Wrap it in four JSON endpoints (`POST /reset`, `POST /documents`,
 `POST /ask`, optionally `GET /extracted`) on a test instance, then
-`docstress run --target http --url http://127.0.0.1:8765`. The protocol and a working example
-(`docstress serve --target naive`) are in the [Method](docs/docstress/README.md#http-protocol).
+`docstress run --system my-rag=http://127.0.0.1:8765`; repeat `--system` to compare several
+systems on the same tests. The protocol and a working example (`docstress serve --target naive`)
+are in the [Method](docs/docstress/README.md#http-protocol).
 DocStress clears the collection before every variant, so never point it at a production service.
 
 ## What the benchmark shows
 
-Six fictional suites (57 facts, 676 tests per system), two small deterministic systems: an
-independent baseline (BM25, best sentence) and GroundedAI (hybrid retrieval, extractive answers,
-no language model). Full results: [BENCHMARK.md](docs/docstress/BENCHMARK.md).
+Six fictional suites (57 facts, 676 tests per system), two small deterministic systems: a
+simple baseline written for this benchmark (BM25, best sentence) and GroundedAI (hybrid
+retrieval, extractive answers, no language model). Full results: [BENCHMARK.md](docs/docstress/BENCHMARK.md).
 
 | | baseline | GroundedAI |
 |---|---|---|
@@ -136,6 +141,8 @@ no language model). Full results: [BENCHMARK.md](docs/docstress/BENCHMARK.md).
 * The benchmark does **not** show that one system is more accurate: paired over the same tests,
   p = 0.33, and the fact-level bootstrap interval for the difference (-8.8 to +12.8 points)
   contains zero.
+* Both systems fail mostly at the answer stage (GroundedAI 279 of its 283 failures, the baseline
+  187 of 300). The baseline also fails at retrieval (78) and citation (35).
 * It does show specific weaknesses. GroundedAI states both figures, with a warning, when an
   outdated edition is present, and refuses many paraphrased questions. The baseline loses values
   at page breaks and often answers with a heading.
@@ -240,9 +247,14 @@ MIT, see [LICENSE](LICENSE). Third-party components and their licences:
 
 ## Relation to GroundedAI
 
-This repository was called `GroundedAI` until 26 December 2026 (GitHub redirects the old address).
-It started as GroundedAI, a question answering system over PDFs with checked citations. GroundedAI is frozen and serves as the first reference target of DocStress; its README
-is now [docs/GROUNDEDAI.md](docs/GROUNDEDAI.md), and its live demo stays at
-[pouyapd.github.io/GroundedAI](https://pouyapd.github.io/GroundedAI/). Its final state is
-preserved in the tags `groundedai-final` and `groundedai-dev-final` and the branch
+DocStress (evolved from GroundedAI) is one project in two phases. It started in October 2026 as
+GroundedAI, a question answering system over PDFs with checked citations (FastAPI, PostgreSQL with
+pgvector, SQLAlchemy, Alembic, hybrid retrieval, Docker). In December 2026 it became DocStress,
+which tests such systems.
+
+GroundedAI is frozen. It is the first system DocStress was tested on: its code stays in
+`backend/groundedai/`, its README is now [docs/GROUNDEDAI.md](docs/GROUNDEDAI.md), and its demo
+stays at [pouyapd.github.io/GroundedAI](https://pouyapd.github.io/GroundedAI/). The repository was
+called `GroundedAI` until 26 December 2026 (GitHub redirects the old address). The final state of
+that phase is kept in the tags `groundedai-final` and `groundedai-dev-final` and the branch
 `legacy/groundedai`.

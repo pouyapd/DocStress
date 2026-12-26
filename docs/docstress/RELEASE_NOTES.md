@@ -34,11 +34,9 @@ On the six suites, GroundedAI passed 58.1% of the tests and the naive baseline 5
 difference is not significant (exact McNemar p = 0.33). Its bootstrap interval over facts is
 −8.8 to +12.8 points.
 
-The two systems fail at different stages:
-
-* the baseline at retrieval and answer;
-* GroundedAI almost only at answer. With an outdated edition next to the current one, it
-  states both figures in 40 of 57 tests.
+Both systems fail mostly at the answer stage (GroundedAI 279 of its 283 failures, the baseline
+187 of 300). The baseline also fails at retrieval (78) and citation (35). With an outdated
+edition next to the current one, GroundedAI states both figures in 40 of 57 tests.
 
 The controls pass every test, and every planted bug is found at its own stage.
 

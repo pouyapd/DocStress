@@ -47,10 +47,10 @@ that ends its sentence, or a table conversion of a sentence that contains other 
 
 | Stage | Passes when |
 |---|---|
-| extraction | every fragment of the fact's sentence is in the text the target extracted from the page it was laid out on (whitespace-insensitive) |
+| extraction | every fragment of the fact's sentence is in the text the target extracted from the page it was laid out on (whitespace and Markdown marks are ignored, so a parser that writes tables as `\| Net weight \| 86 kg \|` loses nothing) |
 | retrieval | the passages the answer was produced from, taken from the fact's document, contain the statement of the fact: the sentence from its start through the value. At least 90% of that text must be covered, in matching runs of at least 12 characters, and the value itself completely. The statement may be split over two passages |
 | answer | the answer verdict is `correct` |
-| citation | a cited page is the page that shows the value |
+| citation | a cited page is the page that shows the value; `unobservable` when the target names the right document without a page |
 
 Answer verdicts:
 
@@ -61,9 +61,12 @@ Answer verdicts:
 | `ambiguous` | both are stated, so a reader cannot tell which applies |
 | `missing` | the expected value is not stated (another figure, a garbled sentence, an unrelated answer) |
 | `abstained` | the target declined to answer |
+| `error` | the target broke instead of answering (an HTTP error, a timeout, a response in another shape) |
 
 Values are matched with their unit and its accepted spellings (`°C`, `degrees Celsius`; `kg`,
-`kilograms`; ...), so "8 bar" does not match "18 bar" or "8 barrels".
+`kilograms`; ...), so "8 bar" does not match "18 bar" or "8 barrels". Capital letters matter only
+in short symbols, where they can change the unit ("3000 RPM" is 3000 rpm, "16 Gb" is not 16 GB),
+and Markdown emphasis is ignored ("**500** hours" is 500 hours).
 
 **Pass and attribution.** A test passes when the answer is `correct` and the citation passes
 (or is not exposed); a correct figure cited on the wrong page fails. For a failing test, the
@@ -92,13 +95,13 @@ changes the verdict.
 | Name | What it is | Stages it exposes |
 |---|---|---|
 | `grounded` | the frozen GroundedAI pipeline (the legacy system in this repository), in-process, public-demo settings | all four |
-| `naive` | an independent baseline: pypdf, 500-character chunks, BM25, best sentence | all four |
+| `naive` | a simple baseline written for this benchmark: pypdf, 500-character chunks, BM25, best sentence | all four |
 | `reference` | a control that answers from the ground truth; it must never fail | all four |
 | `reference-blind` | the same control, exposing only its answer | answer |
-| `planted-extraction` | the baseline with a planted bug: loses table rows during extraction | all four |
-| `planted-retrieval` | planted bug: misses values that follow a page break | all four |
-| `planted-stale` | planted bug: answers with the outdated value when one exists | all four |
-| `planted-citation` | planted bug: always cites page 1 | all four |
+| `planted-extraction` | the reference control with a planted bug: loses table rows during extraction | all four |
+| `planted-retrieval` | the same control; bug: misses values that follow a page break | all four |
+| `planted-stale` | the same control; bug: answers with the outdated value when one exists | all four |
+| `planted-citation` | the same control; bug: always cites page 1 | all four |
 | `http` | any system that implements the HTTP protocol below | what it returns |
 
 ### HTTP protocol
@@ -113,8 +116,20 @@ the collection before every variant.
 | `POST /ask` | `{"question"}` | `{"answer": str \| null, "abstained": bool}`, optionally `"passages": [{"filename", "pages", "text"}]`, `"citations": [{"filename", "page"}]`, `"warned": bool` |
 | `GET /extracted` | none | optional: `{filename: [page text, ...]}`; 404 means not exposed |
 
-Fields you leave out make their stage `unobservable`. `docstress serve --target naive` exposes a
-built-in target over this protocol and is a working example to copy.
+Fields you leave out make their stage `unobservable`; a citation without a page has `"page": null`.
+`docstress serve --target naive` exposes a built-in target over this protocol and is a working
+example to copy.
+
+```bash
+# one system, or several compared on the same tests, each under a name you choose
+docstress run --system my-rag=http://127.0.0.1:8001 --out runs/mine
+docstress run --system old=http://127.0.0.1:8001 --system new=http://127.0.0.1:8002 --timeout 300
+```
+
+A call that fails, takes longer than `--timeout` (60 seconds by default) or returns something else
+than the table above makes that test fail with the verdict `error` and the reason; the run goes
+on. A system that answers none of the questions on the original documents stops the run, because
+there is nothing to measure.
 
 ## Planted-bug validation
 
@@ -179,7 +194,7 @@ docstress replay runs/demo/cases/<case>.json
 docstress shrink runs/demo/cases/<case>.json --out smaller.json
 docstress validate --suite vela_centrifuge   # planted-bug validation
 docstress serve --target naive --port 8765          # a target over HTTP
-docstress run --target http --url http://127.0.0.1:8765 --out runs/http
+docstress run --system my-rag=http://127.0.0.1:8765 --out runs/http     # your system, by name
 ```
 
 `run` writes `report.json` and one case file per failure, and prints the summary above.

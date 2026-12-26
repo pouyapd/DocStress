@@ -8,7 +8,37 @@
 - **Fixed:** a run showed a negative time for its first second ("-7 s elapsed"), because the clock
   still held the time of the page's last update. It now starts at 0 s, and the estimate of the
   time left waits for the first tick.
-- **New:** component tests for both, and three checks in `scripts/e2e_docstress.py`.
+- **Fixed:** counts of one everywhere in the interface, the command line and the printed summaries
+  ("1 failure", "1 of 1 test passed", "1 answer stated both values"), not only in the places where
+  the error was first seen. A test opens reports with one failing test and reads every page, label
+  and tooltip for a wrong count; `scripts/e2e_docstress.py` does the same in a real browser.
+- **Fixed:** shares close to none or all are no longer rounded to 0% or 100% ("<1%", ">99%");
+  targets with the same pass rate are shown as tied instead of "Best" and "Weakest".
+- **Fixed:** the answer check rejected right answers that people and language models write:
+  "3000 RPM", "40 degrees celsius", "20 mins", "a 30‑day period" with a typographic hyphen, and
+  values in Markdown ("**500** hours"). Tables and headings that a parser writes in Markdown no
+  longer count as lost text. No result of the benchmark or of the diagnostic evaluation changes.
+- **Fixed:** a system under test that breaks (HTTP error, timeout, a response in another shape) ended
+  the whole run with a Python traceback. The test now fails with the verdict `error` and the reason,
+  and the run goes on; a system that is not running stops the run with one plain sentence.
+- **Fixed:** a citation of the right document without a page number is `unobservable`, not wrong.
+- **Fixed:** pages that were right for the sample and wrong for other reports. A failure on the
+  original documents showed an empty "After the edit" column; a fact in a table was always marked as
+  changed, because spaces counted as text; a stage that no test reached was called "not exposed", and
+  a system that hides its citations was shown with 0 citation failures; "Most failures start at" was
+  said of a tie and of a single failure; a value of 0 still drew a bar; an empty chart named the
+  wrong tests.
+- **Fixed:** on phones, target names in "Where failures start" were cut off, table rows folded into
+  tall blocks and settings were squeezed beside their text.
+- **Fixed:** roles that screen readers ignore or that do not fit their element (page boxes, interval
+  chart). axe-core now reports no violation on any page, on desktop and phone, in both themes.
+- **Fixed:** the columns of the summary that `docstress run` prints were not aligned.
+- **Fixed:** the descriptions of the planted-bug targets said "the naive baseline with a planted bug";
+  they are the reference control with a planted bug. The baseline is no longer called
+  "independent": it was written for this benchmark.
+- **New:** `docstress run --system NAME=URL` tests your system under its own name, and several
+  systems in one run; `--timeout` sets how long to wait for each call.
+- **New:** component, engine and end-to-end tests for all of these.
 
 ## DocStress 0.1.0 (2026-12-26)
 
@@ -280,7 +310,8 @@ Full write-up: `docs/RELIABILITY_V3.md`; reports in `evaluation/reports/reliabil
   - version changes found: 0 of 4 (unchanged);
   - unanswerable questions refused by the extractive generator: 4 of 6 (from 1);
   - extractive correct answers: .625 (from .725) and false refusals: 10 (from 3);
-  - test claims: NLI macro-F1 .716, against .388 for the lexical default;
+  - test claims: NLI macro-F1 .716, against .388 for the lexical check with the added-detail
+    rule, the default of that round (.409 without the rule, the default since 2026-11-15);
   - the added-detail rule did not help on the test claims.
 - **Not completed:** LoRA training (about 3.7 hours per epoch on the CPU; smoke test only).
 
