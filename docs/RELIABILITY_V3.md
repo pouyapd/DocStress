@@ -235,7 +235,8 @@ Claims (108 hand-written test claims; macro-F1 over four labels; "false supporte
 
 | Check | macro-F1 | accuracy | false supported | false not-supported |
 |---|---|---|---|---|
-| lexical, claims-v1 + added details (default) | .388 | .435 | .078 | .323 |
+| lexical, claims-v1 + added details (the default when this round was run) | .388 | .435 | .078 | .323 |
+| lexical, claims-v1 alone (the default since 2026-11-15, see [B](#b-added-details-fabricated-detail-inside-a-matching-statement)) | .409 | .463 | .078 | .226 |
 | NLI, int8 ONNX | .716 | .741 | .039 | .129 |
 | both: supported only if both agree, contradicted if either says so (rule fixed before the run) | .627 | .648 | .026 | .355 |
 
