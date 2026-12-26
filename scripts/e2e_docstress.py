@@ -15,9 +15,10 @@ Without ``--url`` or ``--local`` it serves ``frontend/dist-docstress-browser`` u
 ``--local`` starts ``docstress ui`` on a free port with ``frontend/dist-docstress``
 (``npm run build:docstress``), so the same journey runs against the local server.
 
-The journey: loading and every page; the suite catalogue; the AI system URL form (a URL
-with credentials is refused before any request); a complete run on a generated suite;
-stopping a run; switching runs; reload restore; failure filters, search and the matrix;
+The journey: loading and every page; the suite catalogue and the contents of every suite
+(values in their written form); the AI system URL form (a URL with credentials is refused
+before any request); a complete run on a generated suite, with its clock; stopping a run;
+switching runs; reload restore; failure filters, search and the matrix;
 replay and shrink of a failure; report export (JSON, CSV, print) and import (valid,
 duplicate, invalid); analytics measures, target filter, heatmap tooltips and links;
 both themes; the phone layout of every page; in the browser demo, a run without the Pyodide
@@ -73,6 +74,8 @@ PAGES = {
     "reports": "Reports",
     "settings": "Settings",
 }
+# Unit keys of the suite files that a reader must never see: "25 day" is written "25 days".
+RAW_UNIT = re.compile(r"\d (?:C|F|h|min|s|day|week|month|%)$")
 # The first run in the browser downloads and starts Pyodide.
 RUN_TIMEOUT_MS = 420_000
 STEP_TIMEOUT_MS = 30_000
@@ -283,6 +286,41 @@ def _no_overflow(page: Any) -> tuple[bool, str]:
     return widths[0] <= widths[1] + 1, f"page {widths[0]} px, window {widths[1]} px"
 
 
+def _suite_contents(page: Any, base: str) -> tuple[int, list[str]]:
+    """Open the contents of every suite. Returns how many values the documents show, and the
+    problems: a value not written as in the facts table, or a page wider than the screen."""
+    count, problems = 0, []
+    for i in range(SUITE_COUNT):
+        _go(page, base, "suites")
+        page.get_by_role("link", name="Inspect contents").nth(i).click()
+        marks = page.locator("main mark.ds-mark-fact")
+        marks.first.wait_for(timeout=STEP_TIMEOUT_MS)
+        shown = marks.all_inner_texts()
+        written = page.locator("main .ds-table tbody td:nth-child(2)").all_inner_texts()
+        count += len(shown)
+        problems += [text for text in shown if text not in written or RAW_UNIT.search(text)]
+        fits, detail = _no_overflow(page)
+        if not fits:
+            problems.append(f"{_h1(page)}: {detail}")
+    return count, problems
+
+
+def _record_clock(page: Any) -> None:
+    """Keep every text the clock of the live run shows, from its first appearance."""
+    page.evaluate(
+        """() => {
+            window.__clock = [];
+            const note = () => {
+                const clock = document.querySelector("main .ds-progress-meta .ds-muted");
+                if (clock && clock.textContent !== window.__clock.at(-1))
+                    window.__clock.push(clock.textContent);
+            };
+            new MutationObserver(note).observe(document.querySelector("main"),
+                { subtree: true, childList: true, characterData: true });
+        }"""
+    )
+
+
 # --------------------------------------------------------------------------- journey
 
 
@@ -332,6 +370,12 @@ def journey(
         "'Run this suite' opens Test Runs with that suite and its sample",
         _suite_select(page).input_value() == RUN_SUITE
         and _run_select(page).input_value() == f"sample-{RUN_SUITE}",
+    )
+    count, problems = _suite_contents(page, base)
+    checks.check(
+        "suite contents show every value in its written form",
+        count > 0 and not problems,
+        ", ".join(problems[:6]) or f"{count} values",
     )
 
     # ------------------------------------------------------------ AI systems: URL handling
@@ -396,6 +440,9 @@ def journey(
     page.get_by_role("button", name="Quick preset").click()
     summary = page.get_by_text(re.compile(r"\d+ tests · \d+ edited variants")).first.inner_text()
     expected_tests = int(summary.split(" tests")[0])
+    # The page stays open for a moment first, as it does while a user picks the settings.
+    _record_clock(page)
+    page.wait_for_timeout(2000)
     if mode == "browser":
         # First without the Pyodide CDN: the run must fail with an explanation, and "Try
         # again" must work once the network is back (a failed download is not kept).
@@ -424,6 +471,12 @@ def journey(
     status = _wait_for_run(page)
     seconds = time.monotonic() - started
     checks.check("a quick run completes", status == "Finished", f"{seconds:.0f} s, {summary}")
+    clock = page.evaluate("window.__clock")
+    checks.check(
+        "the run's clock starts at 0 s and is never negative",
+        clock[:1] == ["0 s elapsed"] and not any(text.startswith("-") for text in clock),
+        ", ".join(clock[:4]),
+    )
     after = _options(_run_select(page))
     new_runs = [r for r in after if r not in before]
     checks.check(
@@ -688,6 +741,12 @@ def phone(page: Any, base: str, checks: Checks, shots: Path | None) -> None:
         checks.check(f"phone: '{title}' fits the screen width", ok and _h1(page) == title, detail)
         if shots and route in {"overview", "failures"}:
             _shot(page, shots, f"mobile-{route}")
+    count, problems = _suite_contents(page, base)
+    checks.check(
+        "phone: suite contents fit the screen width, values in their written form",
+        count > 0 and not problems,
+        ", ".join(problems[:6]) or f"{count} values",
+    )
     page.get_by_role("button", name="Open menu").click()
     nav = page.get_by_role("navigation", name="Main")
     nav.get_by_role("link", name="Reports").click()

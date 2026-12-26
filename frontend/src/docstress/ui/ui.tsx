@@ -243,7 +243,7 @@ export function Pagination({
   );
 }
 
-/** Elapsed seconds since a start time, updated every second while `active`. */
+/** The current time in milliseconds, updated every second while `active`; it keeps its last value in between. */
 export function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

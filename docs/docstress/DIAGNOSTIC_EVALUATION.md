@@ -10,7 +10,7 @@ Run on 2026-12-26. Protocol, written and frozen before the first run:
 |---|---|---|
 | Benchmark ([BENCHMARK.md](BENCHMARK.md)) | GroundedAI 58.1%, baseline 55.6% of tests passed; difference not significant (p = 0.33) | how two systems under test behave. Not DocStress's accuracy. |
 | **Diagnostic evaluation (this page)** | precision 1.000, recall 1.000 on the held-out split (details below) | how often DocStress is right when it says a system failed, and at which stage |
-| Software tests | unit and methodology tests; 72/72 end-to-end browser checks | that DocStress works as programmed. They do not show that it finds defects in other systems. |
+| Software tests | unit and methodology tests; 75/75 end-to-end browser checks | that DocStress works as programmed. They do not show that it finds defects in other systems. |
 
 The three are kept apart. This evaluation changed no test of the benchmark and no pass rate of
 the two systems.

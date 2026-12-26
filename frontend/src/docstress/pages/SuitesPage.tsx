@@ -1,7 +1,7 @@
 import { ArrowLeft, FileText, Layers, Play } from "lucide-react";
 import { Fragment } from "react";
 
-import type { SuiteInfo, SuiteSource } from "../backend";
+import type { SuiteInfo } from "../backend";
 import { familyName } from "../labels";
 import { EDIT_FAMILIES } from "../metrics";
 import { href, navigate } from "../state/router";
@@ -112,15 +112,16 @@ function SuiteCard({ suite }: { suite: SuiteInfo }) {
   );
 }
 
-function renderBlock(text: string, source: SuiteSource) {
+function renderBlock(text: string, suite: SuiteInfo) {
   const parts = text.split(/(\{fact:[a-z0-9_]+\})/g);
   return parts.map((part, i) => {
     const match = /^\{fact:([a-z0-9_]+)\}$/.exec(part);
     if (!match) return <Fragment key={i}>{part}</Fragment>;
-    const fact = source.facts.find((f) => f.id === match[1]);
+    const fact = suite.source.facts.find((f) => f.id === match[1]);
+    const value = fact && shownValue(suite, fact.id, fact.value);
     return (
-      <mark key={i} className="ds-mark-fact" title={fact ? `${fact.label}: ${fact.value.number} ${fact.value.unit}, alternative ${fact.alternative.number} ${fact.alternative.unit}` : part}>
-        {fact ? `${fact.value.number} ${fact.value.unit}` : part}
+      <mark key={i} className="ds-mark-fact" title={fact ? `${fact.label}: ${value}, alternative ${shownAlternative(suite, fact.id, fact.value, fact.alternative)}` : part}>
+        {value ?? part}
       </mark>
     );
   });
@@ -128,7 +129,7 @@ function renderBlock(text: string, source: SuiteSource) {
 
 type Quantity = { number: number; unit: string };
 
-/** The catalog's display form of a value ("40 °C"), and the alternative in the same form. */
+/** The catalog's display form of a value ("40 °C", "30 days"; the unit keys are "C" and "day"), and the alternative in the same form. */
 function shownValue(suite: SuiteInfo, id: string, v: Quantity): string {
   return suite.facts.find((x) => x.id === id)?.value ?? `${v.number} ${v.unit}`;
 }
@@ -172,14 +173,14 @@ function SuiteDetail({ suiteId }: { suiteId: string }) {
                         {block.rows?.map((row, j) => (
                           <tr key={j}>
                             {row.map((cell, k) => (
-                              <td key={k}>{renderBlock(cell, source)}</td>
+                              <td key={k}>{renderBlock(cell, suite)}</td>
                             ))}
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   ) : (
-                    <p key={i}>{renderBlock(block.text ?? "", source)}</p>
+                    <p key={i}>{renderBlock(block.text ?? "", suite)}</p>
                   ),
                 )}
               </div>

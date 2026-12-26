@@ -174,9 +174,10 @@ function LivePanel() {
   const active = execution.status === "running" || execution.status === "starting";
   const now = useNow(active);
   const p = execution.progress;
-  const elapsed = execution.startedAt ? ((execution.endedAt ?? now) - execution.startedAt) / 1000 : 0;
+  // The clock stands still between runs: until its first tick it is older than the start of this run.
+  const elapsed = execution.startedAt ? Math.max(0, (execution.endedAt ?? now) - execution.startedAt) / 1000 : 0;
   const fraction = p && p.total ? p.done / p.total : 0;
-  const eta = p && p.done > 1 && active ? (elapsed / p.done) * (p.total - p.done) : null;
+  const eta = p && p.done > 1 && active && elapsed > 0 ? (elapsed / p.done) * (p.total - p.done) : null;
 
   if (execution.status === "idle") {
     return (
