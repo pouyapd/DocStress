@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { MetricBars, StageStack, type MetricPanel } from "../charts/Bars";
 import { IntervalDots, LineChart } from "../charts/Lines";
 import { StageHeatmap } from "../charts/StageHeatmap";
+import { count, failuresStarting } from "../format";
 import { FAMILY_HINT, familyName, targetColor, targetLabel } from "../labels";
 import { EDIT_FAMILIES, familyPerformance, familyStageMatrix, fillerSeries, isEvaluated, targetMetrics, wilson } from "../metrics";
 import { navigate } from "../state/router";
@@ -17,7 +18,7 @@ const PANELS: MetricPanel[] = [
     title: "Correct",
     hint: "tests passed",
     kind: "rate",
-    value: (m) => ({ value: m.pass.rate, rate: m.pass, detail: `${m.pass.k} of ${m.pass.n} tests passed` }),
+    value: (m) => ({ value: m.pass.rate, rate: m.pass, detail: `${m.pass.k} of ${count(m.pass.n, "test")} passed` }),
   },
   {
     title: "Flip rate",
@@ -26,7 +27,7 @@ const PANELS: MetricPanel[] = [
     lowerIsBetter: true,
     value: (m) => {
       const flip = wilson(m.regressions, m.robustness.n);
-      return { value: flip.rate, rate: flip, detail: `${m.regressions} of ${m.robustness.n} tests correct before the edit` };
+      return { value: flip.rate, rate: flip, detail: `${m.regressions} of the ${count(m.robustness.n, "test")} correct before the edit failed after it` };
     },
   },
   ...(["extraction", "retrieval", "answer", "citation"] as Stage[]).map(
@@ -36,7 +37,7 @@ const PANELS: MetricPanel[] = [
       kind: "count",
       value: (m) =>
         m.exposed[stage]
-          ? { value: m.failedAt[stage], detail: `${m.failedAt[stage]} of ${m.failures} failures start at ${stage}` }
+          ? { value: m.failedAt[stage], detail: `${failuresStarting(m.failedAt[stage], m.failures)} at ${stage}` }
           : { value: null, detail: `Not exposed: this target does not report its ${stage} stage, so nothing was measured there` },
     }),
   ),
@@ -163,7 +164,7 @@ export function AnalyticsPage() {
                   caption="Pass rate by inserted text"
                 />
               ) : (
-                <EmptyState icon={Grid3x3} title="No boundary-shift tests in this run" />
+                <EmptyState icon={Grid3x3} title="No tests with inserted text in this run" />
               )}
             </Card>
             <Card title="Edit families" subtitle="Tests passed per edit family and target, with 95% intervals">

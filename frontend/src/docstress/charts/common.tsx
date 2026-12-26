@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { pct } from "../format";
+import { interval, pct } from "../format";
 import type { Rate } from "../types";
 
 /** Width of an element, updated on resize (falls back to `fallback` where ResizeObserver is missing). */
@@ -68,7 +68,7 @@ export function rateLabel(rate: Rate): string {
 }
 
 export function ciLabel(rate: Rate): string {
-  return rate.ci95 ? `95% CI ${pct(rate.ci95[0])}–${pct(rate.ci95[1])}` : "";
+  return rate.ci95 ? `95% CI ${interval(rate.ci95)}` : "";
 }
 
 export function Legend({ items, shape = "rect" }: { items: { label: string; color: string }[]; shape?: "rect" | "line" | "dot" }) {

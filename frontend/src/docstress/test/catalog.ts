@@ -11,7 +11,11 @@ export function suiteInfo(report: Report): SuiteInfo {
     dataset: "fixture",
     documents: source.documents.map((d) => d.id),
     // The catalog holds the written form of a value ("12 months"), the suite file its unit key ("month").
-    facts: source.facts.map((f) => ({ id: f.id, label: f.label, value: report.suite.facts[f.id]!.value, document: f.document })),
+    facts: source.facts.map((f) => {
+      const value = report.suite.facts[f.id]!.value;
+      const alternative = value.replace(String(f.value.number), String(f.alternative.number));
+      return { id: f.id, label: f.label, value, alternative, document: f.document };
+    }),
     questions: source.questions.length,
     variants: {},
     variants_by_fact: {},

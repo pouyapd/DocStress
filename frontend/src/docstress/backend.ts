@@ -31,7 +31,7 @@ export interface SuiteInfo {
   description: string;
   dataset: string;
   documents: string[];
-  facts: { id: string; label: string; value: string; document: string }[];
+  facts: { id: string; label: string; value: string; alternative: string; document: string }[];
   questions: number;
   variants: Record<string, number>;
   variants_by_fact: Record<string, Record<string, number>>;

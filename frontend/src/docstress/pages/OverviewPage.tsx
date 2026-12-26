@@ -3,9 +3,9 @@ import { useMemo, useState } from "react";
 
 import { StageStack, StageSuccessBars } from "../charts/Bars";
 import { IntervalDots, LineChart } from "../charts/Lines";
-import { pct } from "../format";
+import { andList, count, interval, pct } from "../format";
 import { FAMILY_HINT, familyName, targetColor, targetLabel } from "../labels";
-import { failuresOf, familyPerformance, isEvaluated, rankTargets, targetMetrics, wilson, type TargetMetrics } from "../metrics";
+import { failuresOf, familyPerformance, isEvaluated, rankLabels, rankTargets, targetMetrics, unmeasured, wilson, type TargetMetrics } from "../metrics";
 import { readFlag, writeFlag } from "../state/preferences";
 import { href, navigate } from "../state/router";
 import { useWorkspace } from "../state/workspace";
@@ -27,7 +27,7 @@ function Metric({ label, value, detail, hint, tone }: { label: string; value: st
 
 function rateDetail(rate: Rate): string {
   if (!rate.n || !rate.ci95) return "not measured";
-  return `${rate.k} of ${rate.n} · 95% CI ${pct(rate.ci95[0])}–${pct(rate.ci95[1])}`;
+  return `${rate.k} of ${rate.n} · 95% CI ${interval(rate.ci95)}`;
 }
 
 export function OverviewPage() {
@@ -40,6 +40,7 @@ export function OverviewPage() {
   const metrics = useMemo(() => (report && focus ? targetMetrics(report, focus) : null), [report, focus]);
   const allMetrics = useMemo(() => (report ? evaluated.map((t) => targetMetrics(report, t)) : []), [report, evaluated]);
   const ranked = useMemo(() => (report ? rankTargets(report) : []), [report]);
+  const ranks = rankLabels(ranked);
   const suite = catalog?.suites.find((s) => s.id === suiteId);
   const quick = quickRunFor(suite);
   const quickTests = plannedTests(suite, quick);
@@ -103,7 +104,7 @@ export function OverviewPage() {
               <SourceBadge run={activeRun} />
               <SyntheticBadge />
               <span className="ds-muted">
-                {report?.suite.title} · {report?.results.length} tests
+                {report?.suite.title} · {count(report?.results.length ?? 0, "test")}
               </span>
             </>
           )
@@ -128,10 +129,10 @@ export function OverviewPage() {
             <li className="ds-step-card">
               <span className="ds-step-num">1</span>
               <div>
-                <strong>Explore the sample run</strong>
+                <strong>{activeRun && activeRun.source !== "sample" ? "Explore this run" : "Explore the sample run"}</strong>
                 <p>
                   {report
-                    ? `${report.results.length} tests of ${Object.keys(report.targets).map(targetLabel).join(", ")} on ${report.suite.title}, measured with the same engine.`
+                    ? `${count(report.results.length, "test")} of ${andList(Object.keys(report.targets).map(targetLabel))} on ${report.suite.title}, measured with the same engine.`
                     : "Precomputed results of the built-in targets on this suite."}
                 </p>
                 <a className="ds-link" href={href(["analytics"])}>
@@ -144,9 +145,13 @@ export function OverviewPage() {
               <div>
                 <strong>Run a test yourself</strong>
                 <p>
-                  {backend
-                    ? `${quickTests ?? "About 60"} tests on ${quick.facts?.length ?? 3} facts, page breaks and stale editions. ${backend.kind === "browser" ? "Runs in this page, nothing is uploaded." : "Runs on the local server."}`
-                    : "Start `docstress ui` or open the browser build to run tests."}
+                  {backend ? (
+                    `${quickTests === null ? "About 60 tests" : count(quickTests, "test")} on ${count(quick.facts?.length ?? 3, "fact")}, page breaks and stale editions. ${backend.kind === "browser" ? "Runs in this page, nothing is uploaded." : "Runs on the local server."}`
+                  ) : (
+                    <>
+                      Start <code>docstress ui</code> or open the browser build to run tests.
+                    </>
+                  )}
                 </p>
                 <Button variant="primary" size="sm" icon={Play} onClick={quickRun} disabled={!backend || busy}>
                   {busy ? "A run is in progress" : "Run the quick test"}
@@ -159,7 +164,7 @@ export function OverviewPage() {
                 <strong>Inspect a failure</strong>
                 <p>
                   {showcase
-                    ? `${targetLabel(showcase.row.target)}: “${showcase.row.question_text}” after ${familyName(showcase.row.family).toLowerCase()}.`
+                    ? `${targetLabel(showcase.row.target)}: “${showcase.row.question_text}” ${showcase.row.family === "original" ? "on the original documents" : `after ${familyName(showcase.row.family).toLowerCase()}`}.`
                     : "Open any failure to see each stage, the passages and the pages."}
                 </p>
                 {showcase && activeRun && (
@@ -198,7 +203,7 @@ export function OverviewPage() {
             <Metric
               label="Test cases"
               value={String(metrics.tests)}
-              detail={`${report.results.length} across ${Object.keys(report.targets).length} targets`}
+              detail={`${report.results.length} across ${count(Object.keys(report.targets).length, "target")}`}
               hint="Questions asked of this target: on the original documents and after every edit."
             />
             <Metric
@@ -215,8 +220,12 @@ export function OverviewPage() {
             />
             <Metric
               label="Regressions"
-              value={String(metrics.regressions)}
-              detail={`flips out of ${metrics.robustness.n} tests correct before the edit`}
+              value={metrics.robustness.n ? String(metrics.regressions) : "–"}
+              detail={
+                metrics.robustness.n
+                  ? `${metrics.regressions === 1 ? "flip" : "flips"} out of ${count(metrics.robustness.n, "test")} correct before the edit`
+                  : "not measured"
+              }
               hint="Tests that passed on the original documents and fail after the edit (flips)."
               tone={metrics.regressions ? "bad" : undefined}
             />
@@ -224,8 +233,14 @@ export function OverviewPage() {
               <Metric
                 key={s.stage}
                 label={s.stage === "citation" ? "Citation accuracy" : `${s.stage[0]!.toUpperCase()}${s.stage.slice(1)} success`}
-                value={s.passed + s.failed ? pct(s.rate.rate) : "not exposed"}
-                detail={s.passed + s.failed ? rateDetail(s.rate) : `${s.hidden} tests: the target does not expose this stage`}
+                value={unmeasured(s) ?? pct(s.rate.rate)}
+                detail={
+                  unmeasured(s) === "not exposed"
+                    ? "The target does not expose this stage"
+                    : unmeasured(s) === "not reached"
+                      ? "No answer was correct, so no citation was checked"
+                      : rateDetail(s.rate)
+                }
                 hint={`Share of tests in which the ${s.stage} check passed, among tests where the target exposed it and it was reached.`}
               />
             ))}
@@ -245,10 +260,10 @@ export function OverviewPage() {
                           <span className="ds-list-main">
                             <strong>{r.source === "sample" ? "Sample run" : r.label}</strong>
                             <span className="ds-muted">
-                              {formatWhen(r.createdAt)} · {r.report.results.length} tests
+                              {formatWhen(r.createdAt)} · {count(r.report.results.length, "test")}
                             </span>
                           </span>
-                          <Badge tone={failures ? "bad" : "good"}>{failures} failures</Badge>
+                          <Badge tone={failures ? "bad" : "good"}>{count(failures, "failure")}</Badge>
                         </button>
                       </li>
                     );
@@ -263,7 +278,7 @@ export function OverviewPage() {
                 <ol className="ds-rank">
                   {ranked.map((m: TargetMetrics, i) => (
                     <li key={m.target}>
-                      <span className="ds-rank-pos">{i === 0 ? "Best" : i === ranked.length - 1 ? "Weakest" : `#${i + 1}`}</span>
+                      <span className="ds-rank-pos">{ranks[i]}</span>
                       <span className="ds-rank-name">
                         <span className="ds-dot" style={{ background: targetColor(m.target) }} aria-hidden="true" />
                         {targetLabel(m.target)}
@@ -283,7 +298,7 @@ export function OverviewPage() {
                 .map((c) => (
                   <p key={`${c.a}-${c.b}`} className="ds-note">
                     {targetLabel(c.a)} vs {targetLabel(c.b)}: exact McNemar p = {c.mcnemar_p < 0.001 ? c.mcnemar_p.toExponential(1) : c.mcnemar_p.toFixed(3)}
-                    {c.mcnemar_p >= 0.05 ? " — this run does not separate them." : "."}
+                    {c.mcnemar_p >= 0.05 ? " (this run does not separate them)." : "."}
                   </p>
                 ))}
             </Card>

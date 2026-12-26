@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { caseFileName, count, download } from "../format";
+import { caseFileName, count, download, pageList } from "../format";
 import { highlight } from "../highlight";
 import { FAMILY_HINT, STAGE_HINT, STAGE_NAME, familyName, settingName, stageColor, targetColor, targetLabel } from "../labels";
 import { failuresOf } from "../metrics";
@@ -85,6 +85,7 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
   const cli = `docstress replay ${caseFileName(row.key)}`;
   const diff = original ? wordDiff(original.sentence, location.sentence) : [];
   const changed = diff.some((d) => d.kind !== "same");
+  const edited = row.family !== "original"; // a failure on the documents as written has no "before"
 
   async function runShrink() {
     const result = await ws.shrink(run!.id, row.key);
@@ -130,7 +131,7 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
               <span className="ds-dot" style={{ background: targetColor(row.target) }} aria-hidden="true" /> {targetLabel(row.target)}
             </Badge>
             <Badge tone="neutral" title={FAMILY_HINT[row.family]}>
-              {familyName(row.family)} · {settingName(row.setting)}
+              {edited ? `${familyName(row.family)} · ${settingName(row.setting)}` : "Original documents"}
             </Badge>
             {row.flipped && <Badge tone="warn" title="Passed on the original documents, fails after this edit">Flip</Badge>}
             {diagnosis.warned && <Badge tone="info">Target warned: sources disagree</Badge>}
@@ -175,7 +176,9 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
               <dt>Actual answer</dt>
               <dd>
                 <blockquote className="ds-answer">
-                  {observation.abstained || !observation.answer ? (
+                  {observation.error ? (
+                    <em>No answer: {observation.error}.</em>
+                  ) : observation.abstained || !observation.answer ? (
                     <em>The target declined to answer{observation.detail.refusal ? ` (${String(observation.detail.refusal)})` : ""}.</em>
                   ) : (
                     highlight(observation.answer, valuePhrases)
@@ -221,18 +224,20 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
         </Card>
       </div>
 
-      <Card title="Source passage" subtitle={`${location.filename} · the fact's text before and after the edit`}>
-        <div className="ds-grid ds-grid-2 ds-grid-tight">
+      <Card title="Source passage" subtitle={`${location.filename} · the fact's text ${edited ? "before and after the edit" : "in the documents as written"}`}>
+        <div className={edited ? "ds-grid ds-grid-2 ds-grid-tight" : undefined}>
+          {edited && (
+            <div>
+              <h3 className="ds-h3">Original</h3>
+              {original ? (
+                <p className="ds-passage-text">{highlight(original.sentence, valuePhrases)}</p>
+              ) : (
+                <p className="ds-muted">The suite source is not in this report.</p>
+              )}
+            </div>
+          )}
           <div>
-            <h3 className="ds-h3">Original</h3>
-            {original ? (
-              <p className="ds-passage-text">{highlight(original.sentence, valuePhrases)}</p>
-            ) : (
-              <p className="ds-muted">The suite source is not in this report.</p>
-            )}
-          </div>
-          <div>
-            <h3 className="ds-h3">After the edit</h3>
+            {edited && <h3 className="ds-h3">After the edit</h3>}
             {original && changed ? (
               <p className="ds-passage-text ds-diff" aria-label={`Changed text: ${location.sentence}`}>
                 {diff.map((part, i) =>
@@ -248,7 +253,7 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
             ) : (
               <p className="ds-passage-text">{highlight(location.sentence, valuePhrases)}</p>
             )}
-            {!changed && original && (
+            {edited && !changed && original && (
               <p className="ds-muted ds-small">
                 The sentence itself is unchanged; the edit changed{" "}
                 {row.family === "boundary_shift" ? "the layout around it" : row.family === "question_paraphrase" ? "only the question" : "the document set"}.
@@ -260,19 +265,21 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
 
       <Card
         title="Pages"
-        subtitle={`Page text as rendered by DocStress (the PDFs are byte-identical on replay). The fact is on page${location.pages.length > 1 ? "s" : ""} ${location.pages.join(" and ")}; the value on page ${location.value_page}.`}
+        subtitle={`Page text as rendered by DocStress (the PDFs are byte-identical on replay). The fact is on ${pageList(location.pages)}; the value on page ${location.value_page}.`}
         actions={
-          <div className="ds-segmented" role="group" aria-label="Page version">
-            <button type="button" aria-pressed={pageTab === "modified"} onClick={() => setPageTab("modified")}>
-              After the edit
-            </button>
-            <button type="button" aria-pressed={pageTab === "original"} onClick={() => setPageTab("original")}>
-              Original
-            </button>
-          </div>
+          edited && (
+            <div className="ds-segmented" role="group" aria-label="Page version">
+              <button type="button" aria-pressed={pageTab === "modified"} onClick={() => setPageTab("modified")}>
+                After the edit
+              </button>
+              <button type="button" aria-pressed={pageTab === "original"} onClick={() => setPageTab("original")}>
+                Original
+              </button>
+            </div>
+          )
         }
       >
-        {pageTab === "modified" ? (
+        {pageTab === "modified" || !edited ? (
           modifiedPages ? (
             <div className="ds-pages">
               {location.pages.map((page) => (
@@ -315,7 +322,7 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
               {observation.passages.map((p, i) => (
                 <li key={i}>
                   <span className="ds-passage-meta">
-                    #{i + 1} · {p.filename} · page{p.pages.length > 1 ? "s" : ""} {p.pages.join(", ") || "?"}
+                    #{i + 1} · {p.filename} · {pageList(p.pages)}
                     {p.filename !== location.filename && <Badge tone="outline">other document</Badge>}
                   </span>
                   <p>{highlight(p.text, valuePhrases)}</p>
@@ -334,9 +341,12 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
               <ul className="ds-citations">
                 {observation.citations.map((c, i) => {
                   const right = c.filename === location.filename && c.page === location.value_page;
+                  // The right document without a page is neither right nor wrong: the page stays unknown.
+                  const open = c.filename === location.filename && c.page === null;
+                  const Mark = right ? CheckCircle2 : open ? CircleDashed : XCircle;
                   return (
-                    <li key={i} className={right ? "ds-good" : "ds-bad"}>
-                      {right ? <CheckCircle2 size={14} aria-hidden="true" /> : <XCircle size={14} aria-hidden="true" />} {c.filename} · page {c.page}
+                    <li key={i} className={right ? "ds-good" : open ? "ds-muted" : "ds-bad"}>
+                      <Mark size={14} aria-hidden="true" /> {c.filename} · {c.page === null ? "no page given" : `page ${c.page}`}
                       <span className="ds-block ds-muted ds-small">{right ? "Shows the value." : `The value is on page ${location.value_page} of ${location.filename}.`}</span>
                     </li>
                   );
@@ -391,12 +401,14 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
 
 /** One rendered page; it scrolls when its text is longer than the page box. */
 function Paper({ caption, children }: { caption: string; children: ReactNode }) {
-  const [ref, props] = useScrollRegion<HTMLElement>(`Page text: ${caption}`);
+  const [ref, props] = useScrollRegion<HTMLDivElement>(`Page text: ${caption}`);
   return (
-    <figure ref={ref} className="ds-paper" {...props}>
-      <figcaption>{caption}</figcaption>
-      <pre>{children}</pre>
-    </figure>
+    <div ref={ref} className="ds-paper" {...props}>
+      <figure>
+        <figcaption>{caption}</figcaption>
+        <pre>{children}</pre>
+      </figure>
+    </div>
   );
 }
 

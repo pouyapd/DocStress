@@ -26,7 +26,7 @@ export function familyName(family: string): string {
 }
 
 export const SETTING_NAME: Record<string, string> = {
-  original: "Original",
+  original: "No edit",
   value_change: "New value",
   page_split_before_value: "Break before value",
   page_split_after_value: "Break after value",
@@ -84,15 +84,20 @@ export function targetLabel(name: string): string {
   return TARGET_LABEL[name] ?? name;
 }
 
+// The external systems seen in this session, in the order they first appeared.
+const externalSystems: string[] = [];
+
 /**
  * Series colour of a target (CSS custom property). Fixed per target, never by rank, so a filter
- * never repaints the survivors. Controls and planted targets share a neutral ink.
+ * never repaints the survivors. Two external systems get their own colour each; controls,
+ * planted targets and any further system share a neutral ink (every chart also names its bars).
  */
 export function targetColor(name: string): string {
   if (name === "grounded") return "var(--series-grounded)";
   if (name === "naive") return "var(--series-naive)";
-  if (targetKind(name) === "external") return "var(--series-external)";
-  return "var(--series-neutral)";
+  if (targetKind(name) !== "external") return "var(--series-neutral)";
+  if (!externalSystems.includes(name)) externalSystems.push(name);
+  return ["var(--series-external)", "var(--series-external-2)"][externalSystems.indexOf(name)] ?? "var(--series-neutral)";
 }
 
 export function stageColor(stage: Stage): string {

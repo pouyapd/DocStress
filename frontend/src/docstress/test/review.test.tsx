@@ -7,7 +7,7 @@ import { App } from "../App";
 import { navigate } from "../state/router";
 import { reportFingerprint, sameReport } from "../state/reportIdentity";
 import type { RunEntry } from "../state/workspace";
-import type { Report } from "../types";
+import type { Report, ResultRow } from "../types";
 import fixture from "./fixture-report.json";
 
 const report = fixture as unknown as Report;
@@ -168,5 +168,40 @@ describe("stages a target does not expose", () => {
     const table = (await screen.findByText("Comparative metrics")).closest("section")!;
     const row = within(table).getByRole("rowheader", { name: /Reference/ }).closest("tr")!;
     expect(within(row).getByText(/not exposed/)).toBeInTheDocument();
+  });
+});
+
+describe("a failing test of a system that reveals little", () => {
+  const failure = report.results.find((r) => r.target === "naive" && r.flipped)!;
+  const { location } = failure.expectation;
+
+  async function open(observation: Partial<ResultRow["observation"]>, verdict: ResultRow["diagnosis"]["verdict"]) {
+    const row: ResultRow = {
+      ...failure,
+      observation: { ...failure.observation, passages: null, ...observation },
+      diagnosis: { ...failure.diagnosis, verdict },
+    };
+    render(<App backend={null} initialRuns={[{ ...entry, report: { ...report, results: [row] } }]} />);
+    await go(["failures", "fixture", "F-001"]);
+  }
+
+  it("shows the error when the system broke instead of answering", async () => {
+    await open({ answer: null, citations: null, error: "POST /ask answered with HTTP 500" }, "error");
+    expect(await screen.findByText("No answer: POST /ask answered with HTTP 500.")).toBeInTheDocument();
+    expect(screen.queryByText(/declined to answer/)).not.toBeInTheDocument();
+    expect(screen.getByText("error")).toBeInTheDocument();
+    await go(["failures"]);
+    expect(screen.getAllByText("Medium").length).toBeGreaterThan(0);
+  });
+
+  it("marks a citation without a page as neither right nor wrong", async () => {
+    const other = Object.keys(report.documents[failure.variant]!).find((f) => f !== location.filename) ?? "other.pdf";
+    await open({ citations: [{ filename: location.filename, page: null }, { filename: other, page: null }, { filename: location.filename, page: location.value_page }] }, "stale");
+    const items = [...(await screen.findByText("Citations")).closest("section")!.querySelectorAll("li")];
+    expect(items.map((li) => [li.className, li.textContent!.includes("no page given")])).toEqual([
+      ["ds-muted", true],
+      ["ds-bad", true],
+      ["ds-good", false],
+    ]);
   });
 });

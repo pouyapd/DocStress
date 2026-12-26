@@ -55,6 +55,15 @@ export interface StageSuccess {
   latent: number; // failed although the test passed
 }
 
+/**
+ * Why a stage has no measurement: the target hides it, or no test got that far (a citation is only
+ * checked under a correct answer, so a target that hides its citations shows both). Null when measured.
+ */
+export function unmeasured(s: StageSuccess): "not exposed" | "not reached" | null {
+  if (s.passed + s.failed) return null;
+  return s.hidden ? "not exposed" : "not reached";
+}
+
 export function stageSuccess(rows: ResultRow[]): StageSuccess[] {
   return STAGES.map((stage) => {
     let passed = 0;
@@ -87,7 +96,7 @@ export interface TargetMetrics {
   regressions: number;
   stages: StageSuccess[];
   failedAt: Record<Stage, number>;
-  /** False when every test of the target reports the stage as unobservable: nothing was measured there. */
+  /** False when the target hides the stage: nothing was measured there. */
   exposed: Record<Stage, boolean>;
 }
 
@@ -99,7 +108,7 @@ export function targetMetrics(report: Report, target: string): TargetMetrics {
   const failedAt = Object.fromEntries(STAGES.map((s) => [s, 0])) as Record<Stage, number>;
   for (const row of rows) if (!row.passed && row.diagnosis.failed_stage) failedAt[row.diagnosis.failed_stage] += 1;
   const stages = stageSuccess(rows);
-  const exposed = Object.fromEntries(stages.map((s) => [s.stage, rows.length > 0 && s.hidden < rows.length])) as Record<Stage, boolean>;
+  const exposed = Object.fromEntries(stages.map((s) => [s.stage, unmeasured(s) !== "not exposed"])) as Record<Stage, boolean>;
   return {
     target,
     tests: rows.length,
@@ -112,6 +121,12 @@ export function targetMetrics(report: Report, target: string): TargetMetrics {
     failedAt,
     exposed,
   };
+}
+
+/** The stage where most failures of the target start, or all of them in a tie; empty without failures. */
+export function topStages(m: TargetMetrics): Stage[] {
+  const most = Math.max(...STAGES.map((s) => m.failedAt[s]));
+  return most ? STAGES.filter((s) => m.failedAt[s] === most) : [];
 }
 
 export interface FamilyStageCell {
@@ -204,14 +219,14 @@ export function severity(row: ResultRow): Severity | null {
   if (verdict === "stale") return "critical";
   if (verdict === "missing") return "high";
   if (verdict === "ambiguous") return warned ? "medium" : "high";
-  if (verdict === "abstained") return "medium";
+  if (verdict === "abstained" || verdict === "error") return "medium";
   return "low"; // a correct answer with a wrong citation
 }
 
 export const SEVERITY_TEXT: Record<Severity, string> = {
   critical: "States an outdated value as the answer",
   high: "Wrong, garbled or unflagged conflicting answer",
-  medium: "Refused, or flagged the conflict between sources",
+  medium: "Refused, returned an error, or flagged the conflict between sources",
   low: "Correct value, wrong page cited",
 };
 
@@ -253,6 +268,20 @@ export function rankTargets(report: Report): TargetMetrics[] {
     .filter(isEvaluated)
     .map((t) => targetMetrics(report, t))
     .sort((a, b) => (b.pass.rate ?? 0) - (a.pass.rate ?? 0));
+}
+
+/** "Best", "Weakest" or the rank of each ranked target. Equal pass rates are tied, and one target alone has no rank. */
+export function rankLabels(ranked: TargetMetrics[]): string[] {
+  const rates = ranked.map((m) => m.pass.rate ?? 0);
+  const best = rates[0];
+  const worst = rates.at(-1);
+  return rates.map((rate) => {
+    if (rates.length === 1) return "Only target";
+    if (best === worst) return "Tied";
+    if (rate === best) return "Best";
+    if (rate === worst) return "Weakest";
+    return `#${rates.indexOf(rate) + 1}`;
+  });
 }
 
 /** Results as CSV (one line per test), for spreadsheets. */

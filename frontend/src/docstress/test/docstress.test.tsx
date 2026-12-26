@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -269,7 +269,7 @@ describe("application", () => {
           description: "Synthetic",
           dataset: "synthetic",
           documents: ["manual.pdf"],
-          facts: [{ id: "clearance", label: "Minimum wall clearance", value: "40 mm", document: "manual" }],
+          facts: [{ id: "clearance", label: "Minimum wall clearance", value: "40 mm", alternative: "55 mm", document: "manual" }],
           questions: 1,
           variants: { boundary_shift: 5, superseded_edition: 1 },
           variants_by_fact: { clearance: { boundary_shift: 5, superseded_edition: 1 } },
@@ -299,6 +299,7 @@ describe("application", () => {
     render(<App backend={backend} initialRuns={[entry]} />);
     await go(["runs"]);
     const start = await screen.findByRole("button", { name: "Run tests" });
+    await waitFor(() => expect(start).toBeEnabled()); // disabled until the catalog has loaded
     await user.click(start);
     expect(await screen.findByRole("progressbar", { name: "Run progress" })).toHaveAttribute("aria-valuenow", "3");
     expect(screen.getByText(/of 7 variants/)).toBeInTheDocument();

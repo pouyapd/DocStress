@@ -3,7 +3,7 @@
 export const STAGES = ["extraction", "retrieval", "answer", "citation"] as const;
 export type Stage = (typeof STAGES)[number];
 export type StageStatus = "pass" | "fail" | "unobservable" | "not_reached";
-export type Verdict = "correct" | "stale" | "ambiguous" | "missing" | "abstained";
+export type Verdict = "correct" | "stale" | "ambiguous" | "missing" | "abstained" | "error";
 
 export interface Rate {
   k: number;
@@ -26,7 +26,7 @@ export interface Summary {
 }
 
 export interface TargetReport {
-  spec: { name: string; options: Record<string, unknown> };
+  spec: { name: string; options: Record<string, unknown>; label?: string };
   describe: Record<string, unknown>;
   overall: Summary;
   by_family: Record<string, Summary>;
@@ -41,7 +41,7 @@ export interface Passage {
 
 export interface Citation {
   filename: string;
-  page: number;
+  page: number | null; // null: the target names the document but no page
 }
 
 export interface Observation {
@@ -51,6 +51,7 @@ export interface Observation {
   citations: Citation[] | null;
   detail: Record<string, unknown>;
   warned?: boolean | null;
+  error?: string; // the target broke instead of answering
 }
 
 export interface StageResult {
