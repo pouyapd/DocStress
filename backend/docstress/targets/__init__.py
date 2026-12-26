@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from docstress.targets.base import Citation, Observation, Passage, Target
+from docstress.targets.base import Citation, Observation, Passage, Target, TargetError
 
 TARGETS: dict[str, str] = {
     "grounded": "docstress.targets.grounded:GroundedTarget",
@@ -36,4 +36,12 @@ def target_factory(name: str, **options: Any) -> Callable[[], Target]:
     return build
 
 
-__all__ = ["TARGETS", "Citation", "Observation", "Passage", "Target", "target_factory"]
+__all__ = [
+    "TARGETS",
+    "Citation",
+    "Observation",
+    "Passage",
+    "Target",
+    "TargetError",
+    "target_factory",
+]

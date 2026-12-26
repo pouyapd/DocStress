@@ -13,7 +13,7 @@ from docstress.model import BUILTIN_SUITES, Suite, load_suite
 # Targets the UIs offer for a run. "http" also needs a URL (see TARGET_INFO).
 UI_TARGETS: dict[str, str] = {
     "grounded": "GroundedAI (legacy pipeline, in-process, demo settings)",
-    "naive": "Independent baseline: fixed chunks, BM25, best sentence",
+    "naive": "Simple baseline: fixed chunks, BM25, best sentence",
     "reference": "Control: answers from the ground truth (must never fail)",
     "reference-blind": "Control: perfect answers, hides every stage",
     "planted-extraction": "Planted bug: loses table rows",
@@ -44,8 +44,9 @@ TARGET_INFO: dict[str, dict[str, Any]] = {
         "stages": ALL_STAGES,
         "runs_in": ["cli", "local", "browser"],
         "detail": (
-            "An independent, deliberately simple pipeline: pypdf extraction, 500-character "
-            "chunks, BM25 ranking (top 3) and the best-matching sentence as the answer."
+            "A deliberately simple pipeline written for this benchmark: pypdf extraction, "
+            "500-character chunks, BM25 ranking (top 3) and the best-matching sentence as the "
+            "answer."
         ),
     },
     "reference": {
@@ -70,7 +71,9 @@ TARGET_INFO: dict[str, dict[str, Any]] = {
         "kind": "planted",
         "stages": ALL_STAGES,
         "runs_in": ["cli", "local", "browser"],
-        "detail": "The naive baseline with a planted bug: table rows are lost during extraction.",
+        "detail": (
+            "The reference control with a planted bug: table rows are lost during extraction."
+        ),
     },
     "planted-retrieval": {
         "label": "Planted: retrieval",
@@ -78,7 +81,8 @@ TARGET_INFO: dict[str, dict[str, Any]] = {
         "stages": ALL_STAGES,
         "runs_in": ["cli", "local", "browser"],
         "detail": (
-            "Planted bug: when a value follows a page break, only the first fragment is retrieved."
+            "The reference control with a planted bug: when a value follows a page break, only "
+            "the text before the break is retrieved."
         ),
     },
     "planted-stale": {
@@ -86,14 +90,17 @@ TARGET_INFO: dict[str, dict[str, Any]] = {
         "kind": "planted",
         "stages": ALL_STAGES,
         "runs_in": ["cli", "local", "browser"],
-        "detail": "Planted bug: answers with the outdated value whenever one exists.",
+        "detail": (
+            "The reference control with a planted bug: it answers with the outdated value "
+            "whenever one exists."
+        ),
     },
     "planted-citation": {
         "label": "Planted: citation",
         "kind": "planted",
         "stages": ALL_STAGES,
         "runs_in": ["cli", "local", "browser"],
-        "detail": "Planted bug: always cites page 1.",
+        "detail": "The reference control with a planted bug: it always cites page 1.",
     },
     "http": {
         "label": "External HTTP system",
@@ -124,7 +131,13 @@ def _suite_info(suite: Suite) -> dict[str, Any]:
         "dataset": DATASET_TYPE,
         "documents": [d.filename for d in suite.documents],
         "facts": [
-            {"id": f.id, "label": f.label, "value": f.value.text, "document": f.document}
+            {
+                "id": f.id,
+                "label": f.label,
+                "value": f.value.text,
+                "alternative": f.alternative.text,
+                "document": f.document,
+            }
             for f in suite.facts.values()
         ],
         "questions": len(suite.questions),

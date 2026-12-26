@@ -3,13 +3,15 @@
 Stages, in pipeline order, each checked against ground truth that DocStress produced itself:
 
 ``extraction``  every fragment of the fact's sentence is in the extracted text of the page it
-                was laid out on (whitespace-insensitive);
+                was laid out on (whitespace and Markdown marks ignored: a parser that writes
+                "| Net weight | 86 kg |" lost nothing);
 ``retrieval``   the passages the answer was produced from, taken from the right document,
                 contain the statement of the fact: its sentence from the start through the
                 value (90% of that text, the value itself complete), possibly split over two
                 passages;
 ``answer``      the oracle verdict (see :mod:`docstress.oracle`);
-``citation``    a cited page is the page that shows the value.
+``citation``    a cited page is the page that shows the value (``unobservable`` when the
+                target cites the right document without a page).
 
 A stage the target does not expose is ``unobservable``, never guessed. The *failed stage* is the
 first stage that failed; when an earlier stage was unobservable the attribution says so
@@ -27,6 +29,7 @@ from docstress.edits import Expectation
 from docstress.oracle import AnswerCheck, check_answer, normalise
 from docstress.targets.base import Observation
 from docstress.values import find_value, states
+from docstress.wording import count
 
 Stage = Literal["extraction", "retrieval", "answer", "citation"]
 STAGES: tuple[Stage, ...] = ("extraction", "retrieval", "answer", "citation")
@@ -74,6 +77,15 @@ class Diagnosis:
         }
 
 
+# Marks that parsers with Markdown output put around table cells, headings and bold text.
+_MARKDOWN = re.compile(r"[|*`#]+|__")
+
+
+def plain(text: str) -> str:
+    """Page or passage text without Markdown marks, whitespace collapsed."""
+    return normalise(_MARKDOWN.sub(" ", text))
+
+
 def content_words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z]{4,}", text.lower())}
 
@@ -88,9 +100,11 @@ def _extraction(expectation: Expectation, extracted: dict[str, list[str]] | None
     for page, fragment in location.fragments:
         if page > len(pages):
             return StageResult(
-                "extraction", "fail", f"page {page} is missing (extracted {len(pages)} pages)"
+                "extraction",
+                "fail",
+                f"page {page} is missing (extracted {count(len(pages), 'page')})",
             )
-        if normalise(fragment) not in normalise(pages[page - 1]):
+        if "".join(plain(fragment).split()) not in "".join(plain(pages[page - 1]).split()):
             return StageResult(
                 "extraction", "fail", f"page {page} lost the text {normalise(fragment)!r}"
             )
@@ -123,7 +137,7 @@ def sentence_coverage(
     for offset, piece in _pieces(sentence, fragments):
         minimum = min(MIN_MATCH, len(piece))
         for text in passages:
-            matcher = SequenceMatcher(None, piece, normalise(text), autojunk=False)
+            matcher = SequenceMatcher(None, piece, plain(text), autojunk=False)
             for block in matcher.get_matching_blocks():
                 if block.size and block.size >= minimum:
                     start = offset + block.a
@@ -138,19 +152,19 @@ def _retrieval(expectation: Expectation, observation: Observation) -> StageResul
     if not observation.passages:
         return StageResult("retrieval", "fail", "no passage was retrieved")
     own = [p.text for p in observation.passages if p.filename == location.filename]
-    sentence = normalise(location.sentence)
+    sentence = plain(location.sentence)
     value_spans = find_value(sentence, expectation.expected)
     # The statement of the fact: the sentence from its start through the value. What follows
     # the value ("... so that the cooling air can circulate") is not needed to answer.
     # It is aligned as a whole sentence, so the value is matched together with its context.
     end = value_spans[0][1] if value_spans else len(sentence)
-    fragments = tuple(normalise(text) for _, text in location.fragments)
+    fragments = tuple(plain(text) for _, text in location.fragments)
     covered = sentence_coverage(sentence, own, fragments if len(fragments) > 1 else ())
     share = sum(covered[:end]) / end if end else 1.0
     value_covered = any(all(covered[a:b]) for a, b in value_spans)
     if value_covered and share >= RETRIEVAL_COVERAGE:
         return StageResult("retrieval", "pass")
-    if any(states(normalise(text), expectation.expected) for text in own):
+    if any(states(plain(text), expectation.expected) for text in own):
         return StageResult(
             "retrieval",
             "fail",
@@ -179,7 +193,13 @@ def _citation(
         for c in observation.citations
     ):
         return StageResult("citation", "pass")
-    cited = ", ".join(f"{c.filename} p. {c.page}" for c in observation.citations)
+    if any(c.filename == location.filename and c.page is None for c in observation.citations):
+        return StageResult(
+            "citation", "unobservable", f"the target cites {location.filename} without a page"
+        )
+    cited = ", ".join(
+        c.filename if c.page is None else f"{c.filename} p. {c.page}" for c in observation.citations
+    )
     return StageResult(
         "citation",
         "fail",
@@ -192,7 +212,11 @@ def diagnose(
     observation: Observation,
     extracted: dict[str, list[str]] | None,
 ) -> Diagnosis:
-    answer = check_answer(observation.answer, observation.abstained, expectation)
+    answer = (
+        AnswerCheck("error", False, ())
+        if observation.error
+        else check_answer(observation.answer, observation.abstained, expectation)
+    )
     reason = {
         "correct": "",
         "stale": f"states the outdated value {', '.join(answer.forbidden_found)}",
@@ -200,6 +224,7 @@ def diagnose(
         f"{', '.join(answer.forbidden_found)}",
         "missing": f"does not state {expectation.expected.text}",
         "abstained": "the target declined to answer",
+        "error": f"the target broke: {observation.error}",
     }[answer.verdict]
     if answer.verdict == "abstained" and observation.detail.get("refusal"):
         reason += f" (its reason: {observation.detail['refusal']})"

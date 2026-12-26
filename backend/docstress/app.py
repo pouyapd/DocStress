@@ -29,6 +29,7 @@ from docstress.case import replay
 from docstress.catalog import info
 from docstress.execution import Plan, Progress, RunCancelled, execute, plan_run
 from docstress.guard import LocalOnlyMiddleware
+from docstress.targets.base import TargetError
 from docstress.targets.http import check_url
 
 
@@ -66,6 +67,9 @@ def _execute(run: _Run) -> None:
         run.status = "finished"
     except RunCancelled:
         run.status = "cancelled"
+    except TargetError as error:  # the system under test is not running: say so, no class name
+        run.status = "failed"
+        run.error = str(error)
     except Exception as error:  # reported to the page
         run.status = "failed"
         run.error = f"{type(error).__name__}: {error}"

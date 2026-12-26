@@ -15,6 +15,7 @@ from docstress.edits import ORIGINAL, Variant, generate_variants, prepare
 from docstress.model import Suite
 from docstress.runner import TargetSpec, run_prepared
 from docstress.targets.planted import PREDICTIONS, predicted_failures
+from docstress.wording import count
 
 
 @dataclass(slots=True)
@@ -86,7 +87,7 @@ def format_checks(checks: list[PlantCheck]) -> str:
         problems = len(c.missed) + len(c.misattributed) + len(c.false_alarms)
         lines.append(
             f"{c.target:<20} {c.stage:<11} {c.tests:>5} {c.predicted:>8} {c.detected:>6}  "
-            + ("ok" if c.ok else f"FAILED ({problems} problems)")
+            + ("ok" if c.ok else f"FAILED ({count(problems, 'problem')})")
         )
         for label, items in (
             ("missed", c.missed),

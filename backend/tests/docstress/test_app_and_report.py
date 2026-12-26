@@ -15,12 +15,25 @@ from docstress.case import make_case, replay
 from docstress.edits import generate_variants
 from docstress.execution import RunCancelled, execute, plan_run
 from docstress.model import builtin_suite
-from docstress.report import build_report, case_from_report
+from docstress.report import build_report, case_from_report, format_summary
 from docstress.runner import TargetSpec, run_suite
 from docstress.serve import make_server
+from docstress.validate import PlantCheck, format_checks
 
 SUITE = builtin_suite("arden_hx200")
 LOCAL = "http://127.0.0.1:8770"
+
+
+def test_the_printed_summary_keeps_its_columns_aligned() -> None:
+    variants = [v for v in generate_variants(SUITE) if v.fact == "clearance"]
+    lines = format_summary(build_report(run_suite(SUITE, [TargetSpec("naive")], variants))).split(
+        "\n"
+    )
+    table = [line for line in lines if "  pass " in line]
+    assert len(table) == 1 + len({v.family for v in variants})  # the original and every family
+    assert len({line.index("  pass ") for line in table}) == 1
+    assert len({line.index("  flip ") for line in table[1:]}) == 1
+    assert [line for line in lines if line != line.rstrip()] == []
 
 
 def test_case_from_report_equals_the_saved_case() -> None:
@@ -124,6 +137,62 @@ def test_catalog_describes_suites_and_targets() -> None:
     targets = {t["name"]: t for t in data["targets"]}
     assert "browser" not in targets["http"]["runs_in"]
     assert targets["reference-blind"]["stages"] == ["answer"]
+    # Each planted target is the control plus one bug, and the page says so.
+    planted = [t for name, t in targets.items() if name.startswith("planted")]
+    assert len(planted) == 4
+    assert all(t["detail"].startswith("The reference control with a planted bug:") for t in planted)
+    weight = next(f for f in suite["facts"] if f["id"] == "weight")
+    assert (weight["value"], weight["alternative"]) == ("86 kg", "92 kg")
+
+
+def test_printed_counts_agree_in_number() -> None:
+    def summary(n: int) -> str:
+        overall = {
+            "tests": n,
+            "failures": n,
+            "failed_stage": {"answer": n},
+            "upstream_unobservable": n,
+            "ambiguous_warned": n,
+            "verdicts": {"error": n},
+        }
+        pair = {"a": "a", "b": "b", "only_a_passed": 0, "only_b_passed": n, "mcnemar_p": 1.0}
+        return format_summary(
+            {
+                "suite": {"id": "tiny"},
+                "variants": [{}] * n,
+                "targets": {"a": {"overall": overall, "by_family": {}}},
+                "comparisons": [{**pair, "paired_tests": n}],
+            }
+        )
+
+    one, two = summary(1), summary(2)
+    for line in (
+        "Suite tiny: 1 variant\n",
+        "a: 1 failure in 1 test\n",
+        "  1 failure follows an unobservable stage",
+        "  1 answer stated both values",
+        "  1 test got an error instead of an answer",
+        "a vs b: 1 paired test,",
+    ):
+        assert line in one, line
+    for line in (
+        "Suite tiny: 2 variants\n",
+        "a: 2 failures in 2 tests\n",
+        "  2 failures follow an unobservable stage",
+        "  2 answers stated both values",
+        "  2 tests got an error instead of an answer",
+        "a vs b: 2 paired tests,",
+    ):
+        assert line in two, line
+
+
+def test_validation_output_agrees_in_number() -> None:
+    check = PlantCheck("planted-citation", "citation", tests=3, predicted=1, detected=0)
+    assert "ok" in format_checks([PlantCheck("planted-stale", "answer", 3, 1, 1)])
+    check.missed.append("one")
+    assert "FAILED (1 problem)" in format_checks([check])
+    check.false_alarms.append("two")
+    assert "FAILED (2 problems)" in format_checks([check])
 
 
 def test_a_run_can_be_cancelled() -> None:

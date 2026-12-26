@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from docstress.values import Value, find_value, states
+from docstress.values import UNITS, Value, find_value, restated, states
 
 FORTY = Value(40, "C")
 
@@ -61,3 +61,52 @@ def test_text_and_spans() -> None:
 def test_unknown_unit_is_refused() -> None:
     with pytest.raises(ValueError, match="Unknown unit"):
         Value(1, "furlong")
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("3000 RPM", Value(3000, "rpm")),
+        ("3000 rev/min", Value(3000, "rpm")),
+        ("40 degrees celsius", FORTY),
+        ("40 ℃", FORTY),
+        ("a 30\u2011day period", Value(30, "day")),  # the hyphen of word processors
+        ("6 Bars", Value(6, "bar")),
+        ("20 mins", Value(20, "min")),
+        ("500 hrs", Value(500, "h")),
+        ("90 secs", Value(90, "s")),
+        ("86 kgs", Value(86, "kg")),
+        ("12 Litres per minute", Value(12, "L/min")),
+    ],
+)
+def test_states_accepts_the_spellings_people_and_models_write(text: str, value: Value) -> None:
+    assert states(text, value)
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("68 dB", Value(68, "dB(A)")),  # another quantity: not weighted
+        ("16 gb", Value(16, "GB")),  # two letters: case can change the unit
+        ("230 v", Value(230, "V")),
+        ("500 Ml", Value(500, "mL")),
+        ("12 months", Value(12, "min")),
+        ("5 mm", Value(5, "m")),
+    ],
+)
+def test_states_keeps_units_apart(text: str, value: Value) -> None:
+    assert not states(text, value)
+
+
+@pytest.mark.parametrize("unit", sorted(UNITS))
+def test_a_value_of_one_reads_right_and_is_recognised(unit: str) -> None:
+    """ "1 day", never "1 days"; and what DocStress writes, it also reads."""
+    one, three = Value(1, unit), Value(3, unit)
+    for value in (one, three):
+        written = [value.text] + ([restated(value)] if restated(value) else [])
+        for text in written:
+            assert states(f"It is {text}.", value), text
+    plural = ("days", "hours", "minutes", "months", "seconds", "weeks", "grams", "metres", "litres")
+    for text in (one.text, restated(one) or ""):
+        assert not text.endswith(plural), text
+        assert not text.startswith(("1 degrees", "1 revolutions")), text

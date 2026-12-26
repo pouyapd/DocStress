@@ -1,4 +1,4 @@
-"""An independent baseline: the simplest RAG pipeline many tutorials build.
+"""A simple baseline written for this benchmark: the RAG pipeline many tutorials build.
 
 pypdf text per page -> the pages joined -> fixed-size character chunks without overlap -> BM25 ->
 the sentence of the best chunk that shares the most words with the question -> the page on

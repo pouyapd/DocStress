@@ -7,14 +7,15 @@ import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
 
 from docstress.case import load_case, make_case, replay, save_case
 from docstress.edits import FAMILIES, generate_variants
 from docstress.model import BUILTIN_SUITES, Suite, builtin_suite, load_suite
 from docstress.report import build_report, format_summary
 from docstress.runner import TargetSpec, run_suite
-from docstress.targets import TARGETS
+from docstress.targets import TARGETS, TargetError
+from docstress.targets.http import check_url
+from docstress.wording import count
 
 
 def _suite(name: str) -> Suite:
@@ -26,13 +27,25 @@ def _case_filename(key: str) -> str:
     return key.replace("::", "__").replace("/", "_") + ".json"
 
 
-def _spec(name: str, args: argparse.Namespace) -> TargetSpec:
-    options: dict[str, Any] = {}
-    if name == "http":
-        if not args.url:
+def _specs(args: argparse.Namespace) -> list[TargetSpec]:
+    """The systems of a run: ``--target NAME`` and ``--system NAME=URL``, in that order."""
+    wait = {} if args.timeout is None else {"timeout": args.timeout}
+    specs = []
+    for name in args.target or ():
+        if name == "http" and not args.url:
             raise SystemExit("--url is required for the http target")
-        options["url"] = args.url
-    return TargetSpec(name, options)
+        specs.append(TargetSpec(name, {"url": args.url, **wait} if name == "http" else {}))
+    for entry in args.system or ():
+        label, separator, url = entry.partition("=")
+        if not separator:
+            raise SystemExit(f"--system needs NAME=URL, not {entry!r}")
+        try:
+            specs.append(TargetSpec("http", {"url": check_url(url), **wait}, label.strip()))
+        except ValueError as error:
+            raise SystemExit(f"--system {entry}: {error}") from error
+    if not specs:
+        raise SystemExit("Name at least one system: --target NAME or --system NAME=URL")
+    return specs
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -41,9 +54,12 @@ def _run(args: argparse.Namespace) -> int:
     variants = generate_variants(suite, families=families)
     if args.fact:
         variants = [v for v in variants if v.fact in set(args.fact)]
-    specs = [_spec(name, args) for name in args.target]
+    specs = _specs(args)
     progress = None if args.quiet else (lambda m: print(m, file=sys.stderr))
-    run = run_suite(suite, specs, variants, progress=progress, facts=args.fact or None)
+    try:
+        run = run_suite(suite, specs, variants, progress=progress, facts=args.fact or None)
+    except (TargetError, ValueError) as error:
+        raise SystemExit(f"The run stopped: {error}") from error
     report = build_report(run)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -52,18 +68,18 @@ def _run(args: argparse.Namespace) -> int:
     for result in run.results:
         if result.diagnosis.passed:
             continue
-        spec = next(s for s in specs if s.name == result.target)
+        spec = next(s for s in specs if s.id == result.target)
         case = make_case(
             suite,
             spec,
-            run.targets[spec.name]["describe"],
+            run.targets[spec.id]["describe"],
             result,
             run.documents[result.variant.id],
         )
         save_case(case, out / "cases" / _case_filename(result.key))
         saved += 1
     print(format_summary(report))
-    print(f"\nReport: {out / 'report.json'}; {saved} failure cases in {out / 'cases'}")
+    print(f"\nReport: {out / 'report.json'}; {count(saved, 'failure case')} in {out / 'cases'}")
     return 0
 
 
@@ -86,9 +102,9 @@ def _shrink(args: argparse.Namespace) -> int:
     out = Path(args.out) if args.out else Path(args.case).with_suffix(".min.json")
     save_case(result.case, out)
     print(
-        f"{result.documents_before} -> {result.documents_after} documents, "
-        f"{result.blocks_before} -> {result.blocks_after} blocks "
-        f"({result.attempts} attempts). Saved {out}"
+        f"{result.documents_before} -> {count(result.documents_after, 'document')}, "
+        f"{result.blocks_before} -> {count(result.blocks_after, 'block')} "
+        f"({count(result.attempts, 'attempt')}). Saved {out}"
     )
     return 0
 
@@ -135,8 +151,8 @@ def _suites(_: argparse.Namespace) -> int:
     for path in sorted(BUILTIN_SUITES.glob("*.json")):
         suite = load_suite(path)
         print(
-            f"{suite.id:<20} {len(suite.documents)} documents, {len(suite.questions)} questions"
-            f"  {suite.title}"
+            f"{suite.id:<20} {count(len(suite.documents), 'document')}, "
+            f"{count(len(suite.questions), 'question')}  {suite.title}"
         )
     return 0
 
@@ -154,10 +170,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--target",
         action="append",
         choices=sorted(TARGETS),
-        required=True,
-        help="system under test (repeat for several)",
+        help="built-in target, or http with --url (repeat for several)",
     )
     run.add_argument("--url", help="base URL for the http target (a test instance)")
+    run.add_argument(
+        "--system",
+        action="append",
+        metavar="NAME=URL",
+        help="your system over HTTP under a name of your choice (repeat to compare several)",
+    )
+    run.add_argument("--timeout", type=float, help="seconds to wait for each HTTP call (60)")
     run.add_argument("--family", action="append", choices=FAMILIES, help="edit families to run")
     run.add_argument("--fact", action="append", help="only edits of this fact (repeatable)")
     run.add_argument("--out", default="docstress-run", help="output folder")
