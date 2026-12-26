@@ -1,5 +1,5 @@
 alembic==1.20.0
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 annotated-doc==0.0.5
     # via fastapi
 annotated-types==0.8.0
@@ -39,7 +39,7 @@ colorlog==6.12.0
 coverage==7.16.2
     # via pytest-cov
 cryptography==51.0.1
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 cyclonedx-python-lib==11.12.0
     # via pip-audit
 defusedxml==0.7.1
@@ -47,7 +47,7 @@ defusedxml==0.7.1
 distro==1.9.0
     # via langsmith
 fastapi==0.143.0
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 filelock==4.3.3
     # via
     #   cachecontrol
@@ -69,7 +69,7 @@ httpcore2==2.13.1 ; sys_platform != 'emscripten'
     # via httpx2
 httpx==0.28.1
     # via
-    #   groundedai (backend/pyproject.toml)
+    #   docstress (backend/pyproject.toml)
     #   langchain-core
     #   ollama
 httpx2==2.13.1
@@ -94,15 +94,15 @@ jsonpointer==3.2.1
     # via jsonpatch
 langchain-core==1.6.9
     # via
-    #   groundedai (backend/pyproject.toml)
+    #   docstress (backend/pyproject.toml)
     #   langchain-ollama
     #   langchain-text-splitters
 langchain-ollama==1.1.0
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 langchain-protocol==0.0.19
     # via langchain-core
 langchain-text-splitters==1.1.3
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 langsmith==0.14.7
     # via langchain-core
 librt==0.16.0 ; platform_python_implementation != 'PyPy'
@@ -120,12 +120,12 @@ mdurl==0.1.2
 msgpack==1.2.3
     # via cachecontrol
 mypy==2.4.0
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 mypy-extensions==1.1.0
     # via mypy
 numpy==2.5.4
     # via
-    #   groundedai (backend/pyproject.toml)
+    #   docstress (backend/pyproject.toml)
     #   onnxruntime
     #   opencv-python-headless
     #   rapidocr
@@ -135,10 +135,10 @@ ollama==0.6.3
 omegaconf==2.4.0
     # via rapidocr
 onnxruntime==1.32.0
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 opencv-python-headless==5.1.0.95
     # via
-    #   groundedai (backend/pyproject.toml)
+    #   docstress (backend/pyproject.toml)
     #   rapidocr
 opentelemetry-api==1.45.2
     # via fastapi
@@ -156,7 +156,7 @@ packaging==26.3
 pathspec==1.1.1
     # via mypy
 pgvector==0.5.1
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 pillow==13.0.0
     # via rapidocr
 pip==26.2.1
@@ -164,7 +164,7 @@ pip==26.2.1
 pip-api==0.0.35
     # via pip-audit
 pip-audit==2.10.1
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 pip-requirements-parser==32.0.1
     # via pip-audit
 platformdirs==4.13.0
@@ -176,7 +176,7 @@ pluggy==1.6.0
 protobuf==7.37.0
     # via onnxruntime
 psycopg==3.3.6
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 psycopg-binary==3.3.6 ; implementation_name != 'pypy'
     # via psycopg
 py-serializable==2.1.0
@@ -187,7 +187,7 @@ pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementati
     # via cffi
 pydantic==2.14.0
     # via
-    #   groundedai (backend/pyproject.toml)
+    #   docstress (backend/pyproject.toml)
     #   fastapi
     #   langchain-core
     #   langsmith
@@ -196,7 +196,7 @@ pydantic==2.14.0
 pydantic-core==2.50.0
     # via pydantic
 pydantic-settings==2.15.0
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 pygments==2.21.0
     # via
     #   pytest
@@ -204,19 +204,19 @@ pygments==2.21.0
 pyparsing==3.3.3
     # via pip-requirements-parser
 pypdf==7.4.2
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 pypdfium2==5.15.2
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 pytest==9.1.1
     # via
-    #   groundedai (backend/pyproject.toml)
+    #   docstress (backend/pyproject.toml)
     #   pytest-cov
 pytest-cov==7.1.0
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 python-dotenv==1.2.4
     # via pydantic-settings
 python-multipart==0.0.32
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 pyyaml==6.0.3
     # via
     #   huggingface-hub
@@ -224,7 +224,7 @@ pyyaml==6.0.3
     #   omegaconf
     #   rapidocr
 rapidocr==3.10.1
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 requests==2.34.2
     # via
     #   cachecontrol
@@ -237,7 +237,7 @@ requests-toolbelt==1.0.0
 rich==15.0.0
     # via pip-audit
 ruff==0.17.0
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 shapely==2.2.0
     # via rapidocr
 six==1.17.0
@@ -248,14 +248,14 @@ sortedcontainers==2.4.0
     # via cyclonedx-python-lib
 sqlalchemy==2.1.4
     # via
-    #   groundedai (backend/pyproject.toml)
+    #   docstress (backend/pyproject.toml)
     #   alembic
 starlette==1.7.0
     # via fastapi
 tenacity==9.2.1
     # via langchain-core
 tokenizers==0.23.3
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 tomli==2.5.0
     # via pip-audit
 tomli-w==1.2.0
@@ -301,7 +301,7 @@ uuid-utils==0.17.1
     #   langchain-core
     #   langsmith
 uvicorn==0.54.0
-    # via groundedai (backend/pyproject.toml)
+    # via docstress (backend/pyproject.toml)
 websockets==17.2
     # via langsmith
 xxhash==4.0.1

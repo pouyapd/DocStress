@@ -107,6 +107,18 @@ def test_an_error_after_a_good_start_is_a_failed_test_with_its_reason(system: An
     assert replay(json.loads(json.dumps(case))).reproduced
 
 
+def test_a_replay_says_that_the_system_is_not_running(system: Any) -> None:
+    run = weigh(system(answers(RIGHT)))  # it always says 86 kg, also after the edit
+    edited = run.results[1]
+    assert edited.diagnosis.answer.verdict == "stale"
+    stopped = TargetSpec("http", {"url": NOTHING_THERE})
+    case = make_case(SUITE, stopped, {}, edited, run.documents[WEIGHT[0].id])
+    result = replay(json.loads(json.dumps(case)))
+    assert not result.reproduced
+    (reason,) = result.differences  # and not a list of stages that nobody could see
+    assert reason.startswith("the system broke: POST /reset failed")
+
+
 def test_documents_the_system_cannot_read_fail_every_test_of_the_variant(system: Any) -> None:
     def refuses(path: str, call: int) -> Reply:
         if path == "/documents" and call > len(SUITE.documents):

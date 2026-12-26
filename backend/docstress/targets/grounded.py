@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from docstress.render import RenderedDocument
-from docstress.targets.base import Citation, Observation, Passage, Target
+from docstress.targets.base import Citation, Observation, Passage, Target, TargetError
 
 MARKER = re.compile(r"\s*\[S\d+\]")
 
@@ -46,8 +46,14 @@ class GroundedTarget(Target):
         }
 
     def open(self, documents: Sequence[RenderedDocument]) -> None:
-        from groundedai.core.config import Settings
-        from groundedai.services.container import build_services
+        try:
+            from groundedai.core.config import Settings
+            from groundedai.services.container import build_services
+        except ModuleNotFoundError as error:
+            raise TargetError(
+                f"GroundedAI needs packages that are not installed ({error.name}): install "
+                "DocStress with the extra 'grounded'"
+            ) from error
 
         logging.getLogger("groundedai").setLevel(logging.WARNING)
         logging.getLogger("alembic").setLevel(logging.WARNING)

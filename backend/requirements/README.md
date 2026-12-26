@@ -5,7 +5,7 @@ works on Linux, macOS and Windows (platform differences are expressed as markers
 
 | File | Contents | Used by |
 |---|---|---|
-| `prod.txt` | runtime, OCR and the PostgreSQL driver | Docker image (default) |
+| `prod.txt` | DocStress and GroundedAI with OCR and the PostgreSQL driver | Docker image (default) |
 | `dev.txt` | the same + test and lint tools | CI, local development |
 | `ml.txt` | the same + sentence-transformers/transformers with **CPU-only** PyTorch | Docker image with `INSTALL_ML=true`, optional local ML setup |
 

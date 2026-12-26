@@ -69,9 +69,13 @@ def save_case(case: dict[str, Any], path: str | Path) -> Path:
 
 
 def load_case(path: str | Path) -> dict[str, Any]:
-    case: dict[str, Any] = json.loads(Path(path).read_text(encoding="utf-8"))
-    if case.get("format") != CASE_FORMAT:
-        raise ValueError(f"Not a DocStress case file (format {case.get('format')!r})")
+    case = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(case, dict) or case.get("format") != CASE_FORMAT:
+        raise ValueError(f"it is not in the format {CASE_FORMAT}")
+    parts = ("suite", "variant", "question", "documents", "target", "diagnosis")
+    missing = [part for part in parts if part not in case]
+    if missing:
+        raise ValueError(f"it has no {', '.join(missing)}")
     return case
 
 
@@ -112,9 +116,13 @@ def replay(case: dict[str, Any]) -> Replay:
     (result,) = run_prepared(one, spec.build, spec.id)
     new = result.diagnosis.to_dict()
     saved_signature, new_signature = _signature(case["diagnosis"]), _signature(new)
-    for key in saved_signature:
-        if saved_signature[key] != new_signature[key]:
-            differences.append(f"{key}: saved {saved_signature[key]!r}, now {new_signature[key]!r}")
+    if result.observation.error and case["diagnosis"]["verdict"] != "error":
+        # It is probably not running: the reason helps, a list of changed stages does not.
+        differences.append(f"the system broke: {result.observation.error}")
+    else:
+        for key, saved in saved_signature.items():
+            if saved != new_signature[key]:
+                differences.append(f"{key}: saved {saved!r}, now {new_signature[key]!r}")
     return Replay(
         reproduced=not differences,
         documents_identical=documents_identical,

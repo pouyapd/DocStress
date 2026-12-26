@@ -21,8 +21,31 @@ from docstress.wording import count
 
 
 def _suite(name: str) -> Suite:
-    path = Path(name)
-    return load_suite(path) if path.suffix == ".json" and path.exists() else builtin_suite(name)
+    """A built-in suite by its name, or a suite file."""
+    builtin = sorted(path.stem for path in BUILTIN_SUITES.glob("*.json"))
+    if name in builtin:
+        return builtin_suite(name)
+    if not name.endswith(".json"):
+        raise SystemExit(f"No built-in suite {name!r}: use {', '.join(builtin)} or a .json file")
+    try:
+        return load_suite(name)
+    except KeyError as error:
+        raise SystemExit(f"{name} is not a suite: it has no {error}") from error
+    except (OSError, TypeError, ValueError) as error:
+        raise SystemExit(f"{name} is not a readable suite: {error}") from error
+
+
+def _case(name: str) -> dict[str, Any]:
+    try:
+        return load_case(name)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"{name} is not a readable case: {error}") from error
+
+
+def _port(text: str) -> int:
+    if not text.isdigit() or int(text) > 65535:
+        raise argparse.ArgumentTypeError("a port is a number from 0 to 65535")
+    return int(text)
 
 
 def _case_filename(key: str) -> str:
@@ -52,19 +75,28 @@ def _specs(args: argparse.Namespace) -> list[TargetSpec]:
 
 def _run(args: argparse.Namespace) -> int:
     suite = _suite(args.suite)
+    unknown = [fact for fact in args.fact or () if fact not in suite.facts]
+    if unknown:
+        raise SystemExit(f"{suite.id} has no fact {unknown[0]!r}: use {', '.join(suite.facts)}")
     families = tuple(args.family) if args.family else FAMILIES
     variants = generate_variants(suite, families=families)
     if args.fact:
         variants = [v for v in variants if v.fact in set(args.fact)]
     specs = _specs(args)
+    out = Path(args.out)
+    created = not out.exists()
+    try:  # before the run: with a language model its answers can take hours
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise SystemExit(f"Cannot write to {out}: {error.strerror}") from error
     progress = None if args.quiet else (lambda m: print(m, file=sys.stderr))
     try:
         run = run_suite(suite, specs, variants, progress=progress, facts=args.fact or None)
     except (TargetError, ValueError) as error:
+        if created:
+            out.rmdir()
         raise SystemExit(f"The run stopped: {error}") from error
     report = build_report(run)
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
     saved = 0
     for result in run.results:
@@ -119,8 +151,8 @@ def _compare(args: argparse.Namespace) -> int:
 
 def _replay(args: argparse.Namespace) -> int:
     failed = 0
-    for path in args.case:
-        result = replay(load_case(path))
+    for path, case in [(path, _case(path)) for path in args.case]:
+        result = replay(case)
         state = "REPRODUCED" if result.reproduced else "NOT REPRODUCED"
         print(f"{state}  {path}")
         for difference in result.differences:
@@ -132,7 +164,10 @@ def _replay(args: argparse.Namespace) -> int:
 def _shrink(args: argparse.Namespace) -> int:
     from docstress.shrink import shrink
 
-    result = shrink(load_case(args.case), max_attempts=args.max_attempts)
+    try:
+        result = shrink(_case(args.case), max_attempts=args.max_attempts)
+    except RuntimeError as error:
+        raise SystemExit(str(error)) from error
     out = Path(args.out) if args.out else Path(args.case).with_suffix(".min.json")
     save_case(result.case, out)
     print(
@@ -154,7 +189,10 @@ def _validate(args: argparse.Namespace) -> int:
 def _serve(args: argparse.Namespace) -> int:
     from docstress.serve import make_server
 
-    server = make_server(args.target, port=args.port)
+    try:
+        server = make_server(args.target, port=args.port)
+    except OSError as error:
+        raise SystemExit(f"Cannot use port {args.port}: {error.strerror}") from error
     print(f"Serving {args.target} on http://127.0.0.1:{args.port} (Ctrl+C to stop)")
     try:
         server.serve_forever()
@@ -256,11 +294,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     serve = commands.add_parser("serve", help="expose a built-in target over HTTP (localhost)")
     serve.add_argument("--target", default="naive", choices=["naive", "grounded"])
-    serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--port", type=_port, default=8765)
     serve.set_defaults(handler=_serve)
 
     ui = commands.add_parser("ui", help="open the report explorer and runner (localhost)")
-    ui.add_argument("--port", type=int, default=8770)
+    ui.add_argument("--port", type=_port, default=8770)
     ui.add_argument("--static", help="folder of the built UI (default: frontend/dist-docstress)")
     ui.set_defaults(handler=_ui)
 

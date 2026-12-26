@@ -219,6 +219,9 @@ instead). The pgvector column dimension is fixed when the migration runs
 
 ## Dependencies
 
+What GroundedAI needs beyond the packages of DocStress (FastAPI, Uvicorn, Pydantic, pypdf) is the
+extra `grounded` in `backend/pyproject.toml`.
+
 | Dependency | Why |
 |---|---|
 | FastAPI, Uvicorn, Pydantic, pydantic-settings | HTTP API, validation, configuration |

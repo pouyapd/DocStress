@@ -46,6 +46,38 @@ jobs:
       - name: Tests (SQLite, deterministic providers, offline)
         run: pytest --cov --cov-report=term-missing:skip-covered
 
+  install:
+    name: DocStress alone, as in the documentation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install it without GroundedAI's packages, in the versions pip chooses today
+        run: |
+          pip install ./backend
+          pip list
+          ! pip list | grep -iE "langchain|onnxruntime|sqlalchemy|numpy"
+      - name: Test a system over HTTP, compare two versions of it, repeat a failure
+        working-directory: ${{ runner.temp }}
+        run: |
+          docstress serve --target naive --port 8001 &
+          timeout 60 bash -c 'until curl -s -o /dev/null http://127.0.0.1:8001; do sleep 1; done'
+          run="docstress run --suite kestrel_sla --system my-rag=http://127.0.0.1:8001 --quiet"
+          $run --out runs/old
+          $run --out runs/new --fail-under 50
+          docstress compare runs/old runs/new
+          docstress replay runs/new/cases/*.json
+          docstress validate --suite kestrel_sla
+      - name: The local app starts, and GroundedAI says what it needs
+        working-directory: ${{ runner.temp }}
+        run: |
+          docstress ui --port 8770 &
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:8770/api/info | jq -e .version
+          ! docstress run --target grounded --out runs/grounded 2> message.txt
+          grep "install DocStress with the extra 'grounded'" message.txt
+
   postgres:
     name: Backend on PostgreSQL + pgvector
     runs-on: ubuntu-24.04

@@ -96,14 +96,14 @@ account, no server. The page opens with a precomputed sample run for each suite,
 
 ## Run it locally
 
-Requires Python 3.12 or 3.13. The `docstress` command is installed by the `backend` package, which
-also contains GroundedAI, the first system DocStress was tested on.
+Requires Python 3.12 or 3.13. DocStress itself needs four packages: pypdf, FastAPI, Pydantic and
+Uvicorn. GroundedAI, the first system it was tested on, needs more; they are the extra `grounded`.
 
 ```bash
 git clone https://github.com/pouyapd/DocStress.git
 cd DocStress
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -e backend
+pip install -e "backend[grounded]"                      # DocStress alone: pip install -e backend
 
 docstress suites                                        # the six built-in suites
 docstress run --target reference --target naive --target grounded --out runs/demo

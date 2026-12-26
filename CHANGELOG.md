@@ -38,6 +38,15 @@
   "independent": it was written for this benchmark.
 - **New:** `docstress run --system NAME=URL` tests your system under its own name, and several
   systems in one run; `--timeout` sets how long to wait for each call.
+- **Fixed:** wrong input on the command line ended in a Python traceback: an unknown suite or fact, a
+  file that is missing or is not a case or suite, a port in use. Each gets one sentence now. An
+  output folder that cannot be created stops the run before it starts, not after the last answer.
+- **Fixed:** `docstress replay` listed changed stages when the system was not running. It now says
+  that the system broke, and why.
+- **Changed:** the Python package is called `docstress` (it was `groundedai`) and needs four packages.
+  The thirteen that only GroundedAI needs, among them LangChain and ONNX Runtime, are the extra
+  `grounded`. A new environment holds 16 packages and 16 MB instead of 66 and 183 MB. If you
+  installed an earlier version, run `pip uninstall groundedai` first.
 - **New:** component, engine and end-to-end tests for all of these.
 - **New:** `docstress compare OLD NEW` lists what a new version of a system breaks and fixes, test by
   test, and `docstress run --fail-under PERCENT` sets a lowest pass rate. Both set the exit status, so
