@@ -479,24 +479,100 @@ def _pairs(by_system: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
     return pairs
 
 
+def _predictions(
+    by_system: dict[str, list[dict[str, Any]]], check: dict[str, Any], replays: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """The six predictions of the protocol, in its order: what was measured, and did it hold?"""
+    programs = list(EXTERNAL.values())
+
+    def share(name: str, family: str, value: Any) -> tuple[int, int]:
+        part = [r for r in by_system[name] if r["family"] == family]
+        return sum(bool(value(r)) for r in part), len(part)
+
+    def passed(row: dict[str, Any]) -> bool:
+        return bool(row["passed"])
+
+    original = {name: share(name, "original", _right) for name in by_system}
+    families = sorted({r["family"] for r in by_system[programs[0]]} - {"original"})
+    lowest = {
+        name: min(families, key=lambda f: (lambda k, n: k / n)(*share(name, f, passed)))
+        for name in programs
+    }
+    outdated = {name: share(name, "superseded_edition", passed) for name in programs}
+    breaks = {}
+    for name in programs:
+        rows = by_system[name]
+        before = {(r["suite"], r["fact"]) for r in rows if r["family"] == "original" and passed(r)}
+        cut = [r for r in rows if "/page_split" in r["variant"]]
+        eligible = [r for r in cut if (r["suite"], r["fact"]) in before]
+        breaks[name] = (sum(r["flipped"] for r in eligible), len(eligible))
+    form = (check["failed_but_right"]["other_form"], check["answers"])
+    again = tuple(sum(r[key] for r in replays.values()) for key in ("reproduced", "replayed"))
+    results: list[tuple[str, dict[str, Any], bool]] = [
+        (
+            "more right answers on the original documents than either built-in system",
+            original,
+            min(original[n][0] for n in programs) > max(original[n][0] for n in BUILTIN),
+        ),
+        (
+            "superseded_edition has the lowest share of passed tests",
+            lowest,
+            set(lowest.values()) == {"superseded_edition"},
+        ),
+        (
+            "the LlamaIndex example passes more superseded_edition tests",
+            outdated,
+            outdated[programs[1]][0] > outdated[programs[0]][0],
+        ),
+        (
+            "fewer than 10% of the page-break tests flip (of those that passed before)",
+            breaks,
+            all(k < 0.1 * n for k, n in breaks.values()),
+        ),
+        (
+            "at most 5% of all answers are right answers failed because of their form",
+            {"both": form},
+            form[0] <= 0.05 * form[1],
+        ),
+        (
+            "at least 90% of the failure cases give the same diagnosis again",
+            {"both": again},
+            again[0] >= 0.9 * again[1],
+        ),
+    ]
+    return [
+        {
+            "prediction": text,
+            "measured": {k: v if isinstance(v, str) else list(v) for k, v in values.items()},
+            "held": held,
+        }
+        for text, values, held in results
+    ]
+
+
 def summarise(rows: list[dict[str, Any]], runs: list[dict[str, Any]]) -> dict[str, Any]:
     by_system = {name: [r for r in rows if r["system"] == name] for name in ORDER}
     by_system = {name: part for name, part in by_system.items() if part}
     external = [r for r in rows if r["system"] in EXTERNAL.values()]
+    check = _check(external)
+    replays = {
+        name: {
+            key: sum(run[key] for run in runs if run["system"] == name)
+            for key in ("replayed", "reproduced")
+        }
+        for name in EXTERNAL.values()
+    }
     return {
         "systems": {name: _system(part) for name, part in by_system.items()},
         "answer_check": {
-            "both": _check(external),
+            "both": check,
             **{n: _check(by_system[n]) for n in EXTERNAL.values() if n in by_system},
         },
         "pairs": _pairs(by_system),
-        "replays": {
-            name: {
-                key: sum(run[key] for run in runs if run["system"] == name)
-                for key in ("replayed", "reproduced")
-            }
-            for name in EXTERNAL.values()
-        },
+        "replays": replays,
+        "predictions": _predictions(by_system, check, replays)
+        if set(ORDER) == set(by_system)
+        else [],
     }
 
 
@@ -606,6 +682,22 @@ def tables(summary: dict[str, Any]) -> str:
                 p["p_holm"],
             ]
             for p in summary["pairs"]
+        ],
+    )
+    lines += ["### Predictions", ""]
+    lines += table(
+        ["", "Prediction", "Measured", "Held"],
+        [
+            [
+                number,
+                p["prediction"],
+                "; ".join(
+                    f"{name}: {value if isinstance(value, str) else '/'.join(map(str, value))}"
+                    for name, value in p["measured"].items()
+                ),
+                "yes" if p["held"] else "**no**",
+            ]
+            for number, p in enumerate(summary["predictions"], start=1)
         ],
     )
     lines += ["### Failure cases run again (`docstress replay`)", ""]

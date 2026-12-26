@@ -259,6 +259,51 @@ def test_summary_counts(study: ModuleType, answers: Path) -> None:
     assert f"| LangChain example | {len(SUITE.facts)} | {right} (" in text
 
 
+def test_predictions_are_decided_from_the_numbers(study: ModuleType) -> None:
+    def tests(system: str, right: dict[str, int]) -> list[dict[str, Any]]:
+        """Ten facts in four settings; the first ones of each setting are right."""
+        return [
+            {
+                "system": system,
+                "suite": "s",
+                "fact": f"f{i}",
+                "variant": f"{setting}/f{i}",
+                "question": "q",
+                "family": setting.split("/")[0],
+                "verdict": "correct" if i < right[setting] else "stale",
+                "passed": i < right[setting],
+                "flipped": setting != "original" and right[setting] <= i < right["original"],
+                "failed_stage": None if i < right[setting] else "answer",
+                "stages": {"retrieval": "pass"},
+                "outdated": [],
+                "retrieved_right": True,
+                "retrieved_outdated": None,
+                "reading": "right" if i < right[setting] else "old",
+            }
+            for setting in right
+            for i in range(10)
+        ]
+
+    def decide(langchain: dict[str, int], llamaindex: dict[str, int]) -> list[dict[str, Any]]:
+        weak = {"original": 6, "boundary_shift/page_split_before": 2, "superseded_edition": 1}
+        rows = tests("LangChain example", langchain) + tests("LlamaIndex example", llamaindex)
+        rows += tests("naive", weak) + tests("grounded", weak)
+        runs = [{"system": "LangChain example", "replayed": 20, "reproduced": 18}]
+        predictions: list[dict[str, Any]] = study.summarise(rows, runs)["predictions"]
+        return predictions
+
+    good = {"original": 10, "boundary_shift/page_split_before": 10, "superseded_edition": 2}
+    better = good | {"superseded_edition": 5}
+    held = decide(good, better)
+    assert [p["held"] for p in held] == [True] * 6
+    assert held[3]["measured"] == {"LangChain example": [0, 10], "LlamaIndex example": [0, 10]}
+    assert held[5]["measured"] == {"both": [18, 20]}
+    broken = {"original": 6, "boundary_shift/page_split_before": 5, "superseded_edition": 6}
+    failed = decide(broken, broken)
+    assert [p["held"] for p in failed] == [False, False, False, False, True, True]
+    assert failed[3]["measured"]["LangChain example"] == [1, 6]
+
+
 def test_answer_check_against_the_second_reading(study: ModuleType) -> None:
     def row(verdict: str, reading: str) -> dict[str, Any]:
         return {"verdict": verdict, "reading": reading}

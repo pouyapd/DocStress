@@ -129,10 +129,14 @@ Written after these trials and before the run:
 2. `superseded_edition` is the edit with the lowest share of passed tests for both programs.
 3. On `superseded_edition`, the LlamaIndex example passes more tests than the LangChain example:
    its model sees the file name, which contains the word "superseded".
-4. Fewer than 10% of the page-break tests flip, for both programs.
+4. Fewer than 10% of the page-break tests flip, for both programs (page breaks just before or
+   after the value, of the questions answered correctly on the original documents).
 5. At most 5% of all answers are right answers that DocStress fails because of their form
-   (readings `right` and `right_and_other`).
-6. At least 90% of the failure cases give the same diagnosis when run again.
+   (readings `right` and `right_and_other`; both programs together).
+6. At least 90% of the failure cases give the same diagnosis when run again (both programs
+   together).
+
+`scripts/external_systems.py` decides from the numbers whether each prediction held.
 
 ## What this study cannot show
 
