@@ -45,7 +45,7 @@ SETTINGS = {
     "accumulate": 8,
     "seed": 13,
 }
-REPO_URL = "https://github.com/pouyapd/GroundedAI.git"
+REPO_URL = "https://github.com/pouyapd/DocStress.git"
 REPO_BRANCH = os.environ.get("GROUNDEDAI_NOTEBOOK_BRANCH", "main")  # tests may set another branch
 ROOT = os.environ.get("GROUNDEDAI_COLAB_ROOT", "/content")
 REPO_DIR = os.path.join(ROOT, "GroundedAI")
@@ -164,7 +164,7 @@ mounted, the notebook continues with local storage.
 **If something stops:** after a kernel restart, *Run all* again; it re-creates everything,
 continues training from the last valid checkpoint and skips finished evaluations.
 
-Details: [docs/FINETUNING.md](https://github.com/pouyapd/GroundedAI/blob/main/docs/FINETUNING.md)."""
+Details: [docs/FINETUNING.md](https://github.com/pouyapd/DocStress/blob/main/docs/FINETUNING.md)."""
 
 OUTRO = """## Not done here: the model in the browser demo
 

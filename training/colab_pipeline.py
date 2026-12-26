@@ -33,7 +33,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-REPO_URL = "https://github.com/pouyapd/GroundedAI.git"
+REPO_URL = "https://github.com/pouyapd/DocStress.git"
 DEFAULTS: dict[str, Any] = {
     "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
     "run_name": "run1",

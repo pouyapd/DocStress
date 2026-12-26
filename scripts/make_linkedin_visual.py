@@ -203,7 +203,7 @@ def main_html(slices: dict[str, Image.Image], parts: dict) -> str:
   <div class="cta"><i>▶</i><span class="url">Live demo
     <b>pouyapd.github.io/GroundedAI</b></span></div>
   <div class="small" style="margin-top:10px">Runs in your browser · no install ·
-    github.com/pouyapd/GroundedAI</div>
+    github.com/pouyapd/DocStress</div>
 </div>
 <div class="panel"></div>
 {imgs}{ring_html}

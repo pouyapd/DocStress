@@ -2,9 +2,19 @@
 
 ## Unreleased
 
-## DocStress 0.1.0 (release candidate, 2026-12-25)
+## DocStress 0.1.0 (2026-12-26)
 
 First release of DocStress; notes for readers in `docs/docstress/RELEASE_NOTES.md`.
+
+### Repository renamed to DocStress (2026-12-26)
+
+- **Changed:** the repository `pouyapd/GroundedAI` is now `pouyapd/DocStress`. GitHub redirects the
+  old repository address. The DocStress demo is at https://pouyapd.github.io/DocStress/ .
+- **Unchanged:** the GroundedAI demo stays at https://pouyapd.github.io/GroundedAI/ , with the same
+  files (tag `groundedai-final`), now served by the author's user site. The Python package, the
+  `groundedai` and `docstress` commands and the GroundedAI API keep their names and addresses.
+- **New:** a social preview image made from the overview of the browser demo
+  (`scripts/make_docstress_social_preview.py`).
 
 ### Diagnostic evaluation and fixes (2026-12-26)
 
@@ -19,9 +29,8 @@ First release of DocStress; notes for readers in `docs/docstress/RELEASE_NOTES.m
   just before the value (the footer and the next page's header sit between the two parts of the
   sentence). Each page part is now matched on its own. Benchmark stage counts corrected: 16
   failures moved from retrieval to the answer or citation stage; pass rates unchanged.
-- **Changed:** the Pages workflow builds the GroundedAI demo at `/GroundedAI/` from the frozen
-  tag `groundedai-final`, so merging DocStress does not deploy the GroundedAI development code.
-  The DocStress demo is built from the branch and served under `/docstress/`.
+- **Changed:** the GroundedAI demo is built from the frozen tag `groundedai-final`, so merging
+  DocStress does not deploy the GroundedAI development code.
 
 ### DocStress release preparation (2026-12-25)
 
@@ -43,8 +52,7 @@ First release of DocStress; notes for readers in `docs/docstress/RELEASE_NOTES.m
 - **Changed:** the 3D view of the failure heatmap was removed: it showed the same numbers as the
   heatmap and added no analysis.
 - **Changed:** the repository README now presents DocStress; the GroundedAI README moved to
-  `docs/GROUNDEDAI.md`. The Pages site adds the DocStress demo under `/docstress/`; the GroundedAI
-  demo keeps its URL.
+  `docs/GROUNDEDAI.md`. The GroundedAI demo keeps its URL.
 - **Fixed:** Wilson interval bounds at 0 and n events are exact (the upper bound was
   0.9999999999999999). The local app did not serve the per-suite samples. Icon buttons in the run
   history had no distinct accessible names. The run lists of the Failure Explorer and the

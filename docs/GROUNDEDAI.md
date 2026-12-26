@@ -3,7 +3,8 @@
 > **Legacy system.** This was the README of this repository until DocStress replaced it. GroundedAI
 > is frozen: it is kept as the first reference target of DocStress, and its live demo and API stay
 > online at the URLs below. Its final state is preserved in the tags `groundedai-final` and
-> `groundedai-dev-final` and the branch `legacy/groundedai`. For DocStress, see the
+> `groundedai-dev-final` and the branch `legacy/groundedai`. The repository was renamed from
+> `GroundedAI` to `DocStress` on 26 December 2026. For DocStress, see the
 > [repository README](../README.md).
 
 <p align="center">
@@ -18,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/pouyapd/GroundedAI/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/pouyapd/GroundedAI/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/pouyapd/DocStress/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/pouyapd/DocStress/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Python 3.12 and 3.13" src="https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab">
   <a href="../LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea043"></a>
 </p>
@@ -50,7 +51,7 @@ GroundedAI helps a person find and inspect evidence. It does not replace profess
 
 ## What is available where
 
-| | [Live demo](https://pouyapd.github.io/GroundedAI/) | [Deployed API](https://groundedai-api-jyza.onrender.com/docs) | [Development branch](https://github.com/pouyapd/GroundedAI/tree/upgrade/evidence-quality-2026-12) |
+| | [Live demo](https://pouyapd.github.io/GroundedAI/) | [Deployed API](https://groundedai-api-jyza.onrender.com/docs) | [Development branch](https://github.com/pouyapd/DocStress/tree/upgrade/evidence-quality-2026-12) |
 |---|:---:|:---:|:---:|
 | PDF upload, hybrid search, quotes with pages | ✓ | ✓ (API key) | ✓ |
 | Citation check, claim check, refusals, disagreement notes | ✓ | ✓ | ✓ |
@@ -253,7 +254,7 @@ Details: [docs/SECURITY.md](SECURITY.md), [docs/PRIVACY.md](PRIVACY.md).
 Requirements: Python 3.12 or 3.13, Node.js 22 or later, about 1 GB of disk without models.
 
 ```bash
-git clone https://github.com/pouyapd/GroundedAI.git && cd GroundedAI
+git clone https://github.com/pouyapd/DocStress.git && cd DocStress
 git checkout upgrade/evidence-quality-2026-12   # optional: the development branch
 python -m venv .venv
 source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
@@ -412,7 +413,7 @@ model, key or network is needed.
   passed and 12 skipped (the PostgreSQL tests, run separately); front end 142; ruff and mypy
   clean; attack script 32 of 32; regression gates 61 of 61 (light) and 81 of 81 (full).
 * **Public version** (`main`, CI run
-  [43980548263](https://github.com/pouyapd/GroundedAI/actions/runs/43980548263)): all 8 jobs
+  [43980548263](https://github.com/pouyapd/DocStress/actions/runs/43980548263)): all 8 jobs
   passed; backend 596 passed on Python 3.12 and 3.13, 8 PostgreSQL + pgvector tests, 103
   front-end tests, the online demo in a browser.
 

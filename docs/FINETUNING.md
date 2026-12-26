@@ -43,7 +43,7 @@ correctness.
 ## How to run it (Google Colab, free tier)
 
 1. Open the notebook in Colab:
-   <https://colab.research.google.com/github/pouyapd/GroundedAI/blob/main/notebooks/finetuning/GroundedAI_LoRA_Colab.ipynb>
+   <https://colab.research.google.com/github/pouyapd/DocStress/blob/main/notebooks/finetuning/GroundedAI_LoRA_Colab.ipynb>
 2. *Runtime → Change runtime type →* a free GPU (for example T4) *→ Save*. Do not buy Colab Pro
    or compute units; if no GPU is offered, try later.
 3. *Runtime → Run all*. Nothing has to be edited, and no Google Drive permission is asked for.

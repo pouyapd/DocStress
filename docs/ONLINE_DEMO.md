@@ -108,6 +108,6 @@ python scripts/e2e_demo.py --url https://pouyapd.github.io/GroundedAI/          
 Playwright's own Chromium lacks the Direct3D shader compiler that WebGPU needs, so the model
 check uses the installed Chrome (`--channel chrome`).
 
-The Pages workflow ([`.github/workflows/pages.yml`](../.github/workflows/pages.yml)) builds the
-site, runs `e2e_demo.py` on it, deploys it, and runs `e2e_demo.py` against the deployed URL.
-CI runners have no GPU, so the model check runs only locally.
+The live demo is frozen at the tag `groundedai-final`; how it is hosted since the repository was
+renamed is in [DEPLOYMENT.md](DEPLOYMENT.md#4-online-demo-in-the-browser-github-pages). CI still
+builds the demo of this branch and runs `e2e_demo.py` on it. CI runners have no GPU, so the model check runs only locally.

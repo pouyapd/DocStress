@@ -212,7 +212,7 @@ def social_preview() -> None:
     ax = fig.add_axes((0.585, 0.40, 0.36, 0.46))
     ax.set_axis_off()
     motif(ax, th, accent)
-    fig.text(0.065, 0.10, "github.com/pouyapd/GroundedAI", fontsize=12.5, color=th["ink2"])
+    fig.text(0.065, 0.10, "github.com/pouyapd/DocStress", fontsize=12.5, color=th["ink2"])
     fig.savefig(
         OUT / "social-preview.png", format="png", facecolor=th["bg"], metadata={"Software": None}
     )

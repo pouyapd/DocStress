@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://pouyapd.github.io/GroundedAI/docstress/"><b>Try it in your browser</b></a> ·
+  <a href="https://pouyapd.github.io/DocStress/"><b>Try it in your browser</b></a> ·
   <a href="docs/docstress/README.md">Method</a> ·
   <a href="docs/docstress/BENCHMARK.md">Benchmark</a> ·
   <a href="docs/docstress/DIAGNOSTIC_EVALUATION.md">Accuracy of DocStress</a> ·
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/pouyapd/GroundedAI/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/pouyapd/GroundedAI/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/pouyapd/DocStress/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/pouyapd/DocStress/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Python 3.12 and 3.13" src="https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea043"></a>
 </p>
@@ -68,7 +68,7 @@ test where it can show, with no false alarms.
 
 ## Try it in your browser
 
-**[pouyapd.github.io/GroundedAI/docstress](https://pouyapd.github.io/GroundedAI/docstress/)**: no
+**[pouyapd.github.io/DocStress](https://pouyapd.github.io/DocStress/)**: no
 account, no server. The page opens with a precomputed sample run for each suite, labelled
 "Sample run · precomputed". Runs you start run the same Python engine in the page, with Pyodide
 (WebAssembly).
@@ -89,8 +89,8 @@ Requires Python 3.12 or 3.13. The `docstress` command is installed by the `backe
 also contains GroundedAI, the first system DocStress was tested on.
 
 ```bash
-git clone https://github.com/pouyapd/GroundedAI.git
-cd GroundedAI
+git clone https://github.com/pouyapd/DocStress.git
+cd DocStress
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e backend
 
@@ -173,8 +173,6 @@ More: [Limits](docs/docstress/README.md#limits) and [SUITES.md](docs/docstress/S
 
 ## Screenshots
 
-| | |
-|---|---|
 All pictures are taken by the end-to-end check (`scripts/e2e_docstress.py --screenshots`) from
 the browser demo. They show the synthetic suites: the precomputed sample runs and a quick run made
 in the page during the check.
@@ -242,8 +240,8 @@ MIT, see [LICENSE](LICENSE). Third-party components and their licences:
 
 ## Relation to GroundedAI
 
-This repository started as GroundedAI, a question answering system over PDFs with checked
-citations. GroundedAI is frozen and serves as the first reference target of DocStress; its README
+This repository was called `GroundedAI` until 26 December 2026 (GitHub redirects the old address).
+It started as GroundedAI, a question answering system over PDFs with checked citations. GroundedAI is frozen and serves as the first reference target of DocStress; its README
 is now [docs/GROUNDEDAI.md](docs/GROUNDEDAI.md), and its live demo stays at
 [pouyapd.github.io/GroundedAI](https://pouyapd.github.io/GroundedAI/). Its final state is
 preserved in the tags `groundedai-final` and `groundedai-dev-final` and the branch
