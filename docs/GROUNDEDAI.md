@@ -371,7 +371,9 @@ The checks of single statements were compared on 108 hand-written test claims:
 |---|---|
 | Lexical check, default (`claims-v1`) | 0.409 |
 | Lexical check with the optional added-detail rule (off by default since 15 November 2026) | 0.388 |
-| NLI meaning check, the int8 model of the browser demo | 0.716 |
+| NLI model, PyTorch (270 MB, 59 ms per claim on the laptop CPU) | 0.723 |
+| NLI model, own int8 ONNX export (83 MB, 19 ms per claim) | 0.687 |
+| NLI model, the int8 file used by the browser demo | 0.716 |
 
 A LoRA fine-tune of Qwen2.5-1.5B on a free Colab T4 improved the citation format but
 lowered correctness on real documents (34 to 23 of 40), so it is not used. Details:
