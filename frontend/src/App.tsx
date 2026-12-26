@@ -163,7 +163,7 @@ export function App({ api: injected }: { api?: Api }) {
               </span>
             ) : null}
             {api.mode !== "live" ? (
-              <a className="btn btn-small" href="https://github.com/pouyapd/GroundedAI" rel="noopener">
+              <a className="btn btn-small" href="https://github.com/pouyapd/DocStress" rel="noopener">
                 Source on GitHub
               </a>
             ) : null}

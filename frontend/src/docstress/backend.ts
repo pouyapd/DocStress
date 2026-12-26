@@ -223,8 +223,9 @@ export function checkTargetUrl(value: string): { url: string } | { error: string
 
 /**
  * The same non-destructive check the local server makes (GET /extracted), from this page. The
- * target must allow requests from this origin (CORS); a blocked request cannot be told apart from
- * an unreachable host, and the message says so.
+ * target must allow requests from this origin (CORS), and Chrome asks the user before a public page
+ * may reach this device or the local network. A blocked request cannot be told apart from an
+ * unreachable host, and the message says so.
  */
 export async function checkHttpFromBrowser(url: string): Promise<HttpCheckResult> {
   const checked = checkTargetUrl(url);
@@ -246,7 +247,8 @@ export async function checkHttpFromBrowser(url: string): Promise<HttpCheckResult
       reachable: false,
       status: null,
       extracted: false,
-      detail: "No answer: the system is not reachable from this page, or it does not allow requests from this origin (CORS).",
+      detail:
+        "No answer: the system is not reachable from this page, it does not allow requests from this origin (CORS), or the browser was not allowed to reach your device or local network (see the site permissions in the address bar).",
     };
   }
 }

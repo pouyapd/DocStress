@@ -130,9 +130,16 @@ Qwen2.5-1.5B-Instruct base model through WebLLM and an optional NLI model throug
 Web. There is no server behind it. How it works, and how to build it, is in
 [ONLINE_DEMO.md](ONLINE_DEMO.md).
 
-`.github/workflows/pages.yml` builds, checks and deploys it on pushes to `main` that touch
-`frontend/`, `backend/groundedai/`, `examples/` or the demo scripts, and checks the deployed URL
-in a browser afterwards. The demo does not call the cloud API of section 5.
+The demo is frozen at the tag `groundedai-final`. This repository was renamed to `DocStress` on
+2026-12-26, and GitHub Pages does not redirect the address of a renamed project site. The author's
+user site ([pouyapd.github.io](https://github.com/pouyapd/pouyapd.github.io)) therefore serves the
+same files at the old address: its deploy workflow unpacks the demo build attached to the
+[`groundedai-final` release](https://github.com/pouyapd/DocStress/releases/tag/groundedai-final),
+checked by its SHA-256. The demo does not call the cloud API of section 5.
+
+`.github/workflows/pages.yml` of this repository builds, checks and deploys the DocStress demo at
+https://pouyapd.github.io/DocStress/ on pushes to `main` that touch it, and checks the deployed
+address in a browser afterwards.
 
 ## 5. Cloud API (Render free tier + Neon PostgreSQL)
 

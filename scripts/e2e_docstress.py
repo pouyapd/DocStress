@@ -2,11 +2,11 @@
 
     python scripts/e2e_docstress.py                    # the in-browser demo build
     python scripts/e2e_docstress.py --local            # the local app (docstress ui)
-    python scripts/e2e_docstress.py --url https://example.org/docstress/
+    python scripts/e2e_docstress.py --url https://pouyapd.github.io/DocStress/
     python scripts/e2e_docstress.py --screenshots docs/docstress/screenshots
 
 Without ``--url`` or ``--local`` it serves ``frontend/dist-docstress-browser`` under
-``/GroundedAI/docstress/``, as GitHub Pages would. Build it first::
+``/DocStress/``, as GitHub Pages would. Build it first::
 
     python scripts/build_browser_runtime.py build
     python scripts/build_docstress_sample.py
@@ -58,7 +58,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 BROWSER_DIST = FRONTEND / "dist-docstress-browser"
 LOCAL_DIST = FRONTEND / "dist-docstress"
-PAGES_PREFIX = "/GroundedAI/docstress/"
+PAGES_PREFIX = "/DocStress/"
 CDN_HOST = "cdn.jsdelivr.net"
 RUN_SUITE = "kestrel_sla"
 DEFAULT_SUITE = "arden_hx200"
@@ -739,6 +739,12 @@ def main() -> int:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=not args.headed)
                 context = browser.new_context(viewport=DESKTOP, accept_downloads=True)
+                if args.url:
+                    # A public page may reach 127.0.0.1 only if the user allows it: Chromium asks
+                    # first. The connection check below stands for a user who clicked "Allow".
+                    parts = urllib.parse.urlsplit(base)
+                    origin = f"{parts.scheme}://{parts.netloc}"
+                    context.grant_permissions(["local-network-access"], origin=origin)
                 context.on("request", lambda r: requests.append((r.method, r.url)))
                 page = context.new_page()
                 page.on("console", lambda m: console.append(m.text) if m.type == "error" else None)

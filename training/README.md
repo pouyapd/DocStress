@@ -2,7 +2,7 @@
 
 Full description, data, settings and results: [docs/FINETUNING.md](../docs/FINETUNING.md).
 Run it on a free Colab GPU with
-[notebooks/finetuning/GroundedAI_LoRA_Colab.ipynb](https://colab.research.google.com/github/pouyapd/GroundedAI/blob/main/notebooks/finetuning/GroundedAI_LoRA_Colab.ipynb).
+[notebooks/finetuning/GroundedAI_LoRA_Colab.ipynb](https://colab.research.google.com/github/pouyapd/DocStress/blob/main/notebooks/finetuning/GroundedAI_LoRA_Colab.ipynb).
 
 | File | Purpose |
 |---|---|

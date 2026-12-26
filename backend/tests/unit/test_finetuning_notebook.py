@@ -116,7 +116,7 @@ def test_the_setup_cell_settings_are_the_experiment() -> None:
         settings["learning_rate"],
         settings["seed"],
     ) == (8, 2, 1e-4, 13)
-    assert 'REPO_URL = "https://github.com/pouyapd/GroundedAI.git"' in setup
+    assert 'REPO_URL = "https://github.com/pouyapd/DocStress.git"' in setup
     assert "subprocess.run" in setup
 
 

@@ -303,7 +303,7 @@ to add one: [SUITES.md](SUITES.md).
 
 ## Relation to GroundedAI
 
-DocStress is developed in the GroundedAI repository. GroundedAI, the document question
-answering system this repository was built for, is frozen and kept as the first reference
-target. Its final state is preserved in the tags `groundedai-final` and `groundedai-dev-final`
+This repository was called `GroundedAI` until 26 December 2026. GroundedAI, the document question
+answering system it was built for, is frozen and kept as the first reference target ([its
+README](../GROUNDEDAI.md), [its live demo](https://pouyapd.github.io/GroundedAI/)). Its final state is preserved in the tags `groundedai-final` and `groundedai-dev-final`
 and the branch `legacy/groundedai`.
