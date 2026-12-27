@@ -141,13 +141,13 @@ one from a tutorial of LlamaIndex, both answering with Llama 3.1 (8B). Six ficti
 facts, 676 tests per system). The protocol, the analysis and six predictions were public before
 the single run. Full results: [EXTERNAL_SYSTEMS.md](docs/docstress/EXTERNAL_SYSTEMS.md).
 
-| | LangChain example | LlamaIndex example |
-|---|---|---|
-| right answers, documents as written | 56 / 57 | 56 / 57 |
-| right answers, all tests | 617 / 676 (91.3%) | 620 / 676 (91.7%) |
-| flips: passed before the edit, failed after | 53 / 608 (8.7%) | 50 / 607 (8.2%) |
-| outdated edition present: passed | 21 / 57 | 35 / 57 |
-| page break next to the figure: flips | 7 / 65 | 15 / 65 |
+| | LangChain example | LlamaIndex example | LlamaIndex example, corrected |
+|---|---|---|---|
+| right answers, documents as written | 56 / 57 | 56 / 57 | 56 / 57 |
+| right answers, all tests | 617 / 676 (91.3%) | 620 / 676 (91.7%) | 629 / 676 (93.0%) |
+| flips: passed before the edit, failed after | 53 / 608 (8.7%) | 50 / 607 (8.2%) | 41 / 607 (6.8%) |
+| outdated edition present: passed | 21 / 57 | 35 / 57 | 36 / 57 |
+| page break next to the figure: flips | 7 / 65 | 15 / 65 | 14 / 65 |
 
 * **On the documents as written, both look almost perfect.** The edits show where they break.
 * **Outdated editions.** Both often give the old figure although the passage it comes from says
@@ -155,10 +155,12 @@ the single run. Full results: [EXTERNAL_SYSTEMS.md](docs/docstress/EXTERNAL_SYST
 * **Page breaks.** When a page break cuts a sentence before its figure, the LlamaIndex example can
   finish it with a made-up one: 10 bar for 8 bar, 250 mL for 2 mL, 1200 mm for 1100 mm. In 6 tests its
   figure was in none of the passages it had retrieved.
-* **DocStress was wrong too.** It failed 9 right answers that say "Three months" for 3 months. It
-  reads number words since: 629 right answers and 41 flips for the LlamaIndex example
-  ([what changes](docs/docstress/EXTERNAL_SYSTEMS.md#corrected-since)); the table shows the run as it
-  was. It still does not accept an answer that names both editions, even with the right labels.
+* **DocStress was wrong too.** It failed 9 right answers of the LlamaIndex example that say "Three
+  months" for 3 months. It reads number words since. The first two columns show the run as it was, the
+  last one the same answers judged again
+  ([what changes](docs/docstress/EXTERNAL_SYSTEMS.md#corrected-since)); for the LangChain example the
+  numbers stay the same. It still does not accept an answer that names both editions, even with the
+  right labels.
 * 113 of the 115 failures came back when their case files were run again. Five of the six
   predictions held.
 
