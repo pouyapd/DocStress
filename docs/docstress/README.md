@@ -183,8 +183,7 @@ the failures checked by hand: [BENCHMARK.md](BENCHMARK.md).
 ## Usage
 
 ```bash
-cd backend
-pip install -e .                      # installs the `docstress` command
+pip install -e "backend[grounded]"    # the `docstress` command, and what GroundedAI needs
 
 docstress suites                      # list the built-in suites
 docstress run --target reference --target naive --target grounded --out runs/demo
@@ -213,6 +212,7 @@ worse:
 - run: docstress compare tests/docstress-baseline.json runs/new --max-new-failures 2
 ```
 
+* The installation is small (16 packages): what GroundedAI needs is left out.
 * `--fail-under 80` stops when a system passes less than 80% of its tests.
 * `compare` pairs every test of two reports of the same suite. It stops when more tests than
   allowed (none by default) passed in the old report and fail in the new one, and it prints each of

@@ -1,13 +1,14 @@
-"""Prepare the Python runtime of the online demo (GroundedAI in the browser, via Pyodide).
+"""Prepare the Python runtime of the online demos (Python in the browser, via Pyodide).
 
     python scripts/build_browser_runtime.py lock     # resolve pinned wheels on PyPI (network)
     python scripts/build_browser_runtime.py build    # write frontend/public/runtime/
 
-``frontend/browser-runtime.lock.json`` pins everything the demo loads: the Pyodide release
+``frontend/browser-runtime.lock.json`` pins everything the demos load: the Pyodide release
 (served by the jsDelivr CDN), the Pyodide-built packages it takes from that release, and every
 other wheel with its PyPI URL and SHA-256. ``lock`` fills in URLs and hashes for the pinned
-versions; ``build`` downloads those wheels (checking each hash), builds the GroundedAI wheel
-from ``backend/``, copies the sample PDFs from ``examples/``, and writes ``manifest.json``.
+versions; ``build`` downloads those wheels (checking each hash), builds the DocStress wheel
+(with GroundedAI in it) from ``backend/``, copies the sample PDFs from ``examples/``, and writes
+``manifest.json``.
 The output is generated, git-ignored, and served next to the built UI.
 """
 
@@ -74,9 +75,9 @@ def build() -> None:
         _download(wheel["url"], wheel["sha256"], wheels / wheel["file"])
     command = [sys.executable, "-m", "pip", "wheel", "--no-deps", "-q", str(ROOT / "backend")]
     subprocess.run([*command, "-w", str(wheels)], check=True)  # noqa: S603 - fixed arguments
-    own = sorted(path.name for path in wheels.glob("groundedai-*.whl"))
+    own = sorted(path.name for path in wheels.glob("docstress-*.whl"))
     if len(own) != 1:
-        raise SystemExit(f"expected one GroundedAI wheel, found {own}")
+        raise SystemExit(f"expected one DocStress wheel, found {own}")
     samples = OUT / "samples"
     samples.mkdir()
     for name in SAMPLES:

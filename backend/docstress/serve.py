@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import json
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -40,6 +41,11 @@ class _State:
             self.target.open(self.documents)
             self.opened = True
         return self.target
+
+
+class _Server(ThreadingHTTPServer):
+    # On Windows, reusing an address lets a second server share the port of the first.
+    allow_reuse_address = sys.platform != "win32"
 
 
 def make_server(target: str, host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
@@ -97,4 +103,4 @@ def make_server(target: str, host: str = "127.0.0.1", port: int = 8765) -> Threa
             else:
                 self._send(200, pages)
 
-    return ThreadingHTTPServer((host, port), Handler)
+    return _Server((host, port), Handler)
