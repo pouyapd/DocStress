@@ -5,6 +5,8 @@
 - **Fixed:** `docstress validate` with a suite of your own said "FAILED (0 problems)" for a planted bug
   that cannot show in that suite, for example when every value is in a table. It says "not tested"
   now, and only a real problem fails the command.
+- **Changed:** the README shows the corrected results of the LlamaIndex example beside those of the
+  run. Tests compare the results in the README with the saved ones.
 
 ## DocStress 0.2.0 (2026-12-27)
 

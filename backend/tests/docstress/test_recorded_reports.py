@@ -136,11 +136,14 @@ def test_the_tables_of_the_page_come_from_the_answers() -> None:
 def test_the_corrected_numbers_come_from_the_same_answers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    short = {name: system for system, name in SYSTEMS.items()}
+    judged = {
+        (name, suite): judged_today(system, suite)
+        for (system, name), suite in product(SYSTEMS.items(), SUITES)
+    }
 
     def once(report: dict[str, Any]) -> dict[str, Any]:
         (name,) = report["targets"]
-        return judged_today(short[name], report["suite"]["id"])
+        return judged[name, report["suite"]["id"]]
 
     monkeypatch.setattr(study(), "rejudged", once)
     today = study().judged_again(published(), RESULTS / "reports")
