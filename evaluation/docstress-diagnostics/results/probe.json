@@ -19,14 +19,14 @@
    "intended": "pass",
    "what": "correct value written in words (eight bar)",
    "tests_changed": 263,
-   "failed_by_docstress": 263,
-   "errors": 263,
-   "error_rate": 1.0,
+   "failed_by_docstress": 0,
+   "errors": 0,
+   "error_rate": 0.0,
    "verdicts": {
-    "missing": 263
+    "correct": 263
    },
    "failed_stages": {
-    "answer": 263
+    "None": 263
    }
   },
   "probe-labelled-old-value": {
@@ -73,5 +73,5 @@
   }
  },
  "split": "probe",
- "seconds": 19
+ "seconds": 15
 }

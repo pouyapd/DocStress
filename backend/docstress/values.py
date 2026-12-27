@@ -134,7 +134,40 @@ def _number_forms(number: float) -> list[str]:
     return forms
 
 
-_PATTERNS: dict[Value, re.Pattern[str]] = {}
+_ONES = (
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+    "fifteen sixteen seventeen eighteen nineteen"
+)
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety"
+_HYPHENS = r"\-\u2010\u2011"  # the hyphen of the keyboard, and two of word processors
+# "twenty-three months" does not state three months, and neither does "a hundred and three" or
+# "one point three".
+_FIRST_WORD = "(?<![A-Za-z])" + "".join(
+    rf"(?<!\b{word}[\s{_HYPHENS}])"
+    for word in (*_TENS.split(), "hundred", "thousand", "hundred and", "thousand and", "point")
+)
+
+
+def _in_words(number: float) -> str | None:
+    """The pattern of a whole number up to one hundred in words: "three", "twenty-four".
+
+    Larger numbers are not read in words: "two thousand hours" does not state 2000 hours.
+    """
+    if number not in range(101):
+        return None
+    tens, ones = divmod(int(number), 10)
+    if number == 100:
+        words = r"(?:one|a)\s+hundred"
+    elif number < 20:
+        words = _ONES.split()[int(number)]
+    else:
+        words = _TENS.split()[tens - 2]
+        if ones:
+            words += rf"[\s{_HYPHENS}]{_ONES.split()[ones]}"
+    return f"(?i:{_FIRST_WORD}{words})"
+
+
+_PATTERNS: dict[tuple[Value, bool], re.Pattern[str]] = {}
 
 
 def _unit_form(form: str) -> str:
@@ -149,22 +182,28 @@ def _unit_form(form: str) -> str:
     return f"(?i:{pattern})" if letters >= 3 else pattern
 
 
-def value_pattern(value: Value) -> re.Pattern[str]:
+def value_pattern(value: Value, words: bool = False) -> re.Pattern[str]:
     """A pattern for the value in any accepted number and unit form.
 
     The number may not continue a longer number ("140 °C" does not state 40 °C, "40.5" does not
     state 40) and the unit may not continue a longer word ("6 barrels" is not 6 bar). A hyphen
     may join the two ("a 30-day period"), in any of the forms a word processor writes.
+
+    ``words`` accepts "three months" for 3 months. It is for texts that others write: answers, and
+    the free text of a suite. DocStress itself writes every value of a document with digits.
     """
-    if value not in _PATTERNS:
-        numbers = "|".join(re.escape(form) for form in _number_forms(value.number))
+    if (value, words) not in _PATTERNS:
+        digits = "|".join(re.escape(form) for form in _number_forms(value.number))
+        numbers = rf"(?<![\d.,])(?:{digits})(?![\d]|[.,]\d)"
+        if words and (spelled := _in_words(value.number)):
+            numbers += f"|{spelled}"
         units = "|".join(
             _unit_form(form) for form in sorted(UNITS[value.unit].forms, key=len, reverse=True)
         )
-        _PATTERNS[value] = re.compile(
-            rf"(?<![\d.,])(?:{numbers})(?![\d]|[.,]\d)\s*[-\u2010\u2011]?\s*(?:{units})(?![A-Za-z])"
+        _PATTERNS[value, words] = re.compile(
+            rf"(?:{numbers})\s*[{_HYPHENS}]?\s*(?:{units})(?![A-Za-z])"
         )
-    return _PATTERNS[value]
+    return _PATTERNS[value, words]
 
 
 def find_value(text: str, value: Value) -> list[tuple[int, int]]:
@@ -172,8 +211,8 @@ def find_value(text: str, value: Value) -> list[tuple[int, int]]:
     return [match.span() for match in value_pattern(value).finditer(text)]
 
 
-def states(text: str, value: Value) -> bool:
-    return bool(value_pattern(value).search(text))
+def states(text: str, value: Value, words: bool = False) -> bool:
+    return bool(value_pattern(value, words).search(text))
 
 
 # Another way of writing a value that a careful reader treats as identical. Every form here is

@@ -213,7 +213,7 @@ def diagnose(
     extracted: dict[str, list[str]] | None,
 ) -> Diagnosis:
     answer = (
-        AnswerCheck("error", False, ())
+        AnswerCheck("error")
         if observation.error
         else check_answer(observation.answer, observation.abstained, expectation)
     )

@@ -17,6 +17,7 @@ from functools import cache
 import pytest
 from pypdf import PdfReader
 
+from docstress import model
 from docstress.case import make_case, replay
 from docstress.edits import ORIGINAL, generate_variants, prepare
 from docstress.model import BUILTIN_SUITES, Suite, SuiteError, load_suite
@@ -219,6 +220,30 @@ def test_an_alternative_already_in_the_documents_is_refused() -> None:
     )
     with pytest.raises(SuiteError, match="written literally"):
         Suite.from_dict(data)
+
+
+def test_a_value_also_written_in_words_is_refused() -> None:
+    data = _arden()  # the service interval is 12 months
+    data["documents"][1]["blocks"].append(
+        {"kind": "paragraph", "text": "Keep the invoice for twelve months."}
+    )
+    with pytest.raises(SuiteError, match=r"'service_interval'.*with digits or in words"):
+        Suite.from_dict(data)
+    data = _arden()
+    data["filler"] = ["Keep the invoice for twelve months."]
+    with pytest.raises(SuiteError, match="Filler or notice text states 12 months"):
+        Suite.from_dict(data)
+
+
+def test_the_exception_for_a_value_in_words_is_still_needed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One published suite states two values in words; when its texts change, the exception goes."""
+    ((name, facts),) = model._KNOWN_IN_WORDS.items()
+    for fact in facts:
+        monkeypatch.setattr(model, "_KNOWN_IN_WORDS", {name: facts - {fact}})
+        with pytest.raises(SuiteError, match=f"'{fact}'.*in words"):
+            load_suite(BUILTIN_SUITES / f"{name}.json")
 
 
 def test_two_facts_that_can_read_as_the_same_value_are_refused() -> None:

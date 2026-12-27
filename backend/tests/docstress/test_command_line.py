@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from docstress import cli
+from docstress import __version__, cli
 from docstress.case import save_case
 from docstress.edits import ORIGINAL
 from docstress.model import builtin_suite
@@ -98,6 +98,17 @@ def test_a_case_that_no_longer_fails_cannot_be_shrunk(tmp_path: Path) -> None:
 
 
 # --- DocStress without GroundedAI ------------------------------------------------------------
+
+
+def test_the_version_of_the_command_is_the_version_of_the_package(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    project = tomllib.loads((REPO_ROOT / "backend/pyproject.toml").read_text(encoding="utf-8"))
+    assert project["project"]["version"] == __version__
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["--version"])
+    assert stop.value.code == 0
+    assert capsys.readouterr().out == f"docstress {__version__}\n"
 
 
 def test_the_engine_imports_only_the_packages_it_declares() -> None:

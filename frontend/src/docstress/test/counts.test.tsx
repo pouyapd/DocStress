@@ -106,7 +106,7 @@ function backendFor(result: Report): Backend {
     },
     cancel: async () => undefined,
     replay: async () => ({ reproduced: true, documents_identical: true, differences: [] }),
-    shrink: async () => ({ case: {}, blocks: [1, 1], documents: [1, 1] }),
+    shrink: async () => ({ case: {}, blocks: [1, 1], documents: [1, 1], minimal: true }),
     checkHttp: async () => ({ reachable: true, status: 200, extracted: false, detail: "Reachable" }),
   };
 }

@@ -1965,10 +1965,6 @@ button:disabled {
   stroke-width: 1;
 }
 
-.ds-svg .ds-grid-faint {
-  stroke-dasharray: 3 4;
-}
-
 .ds-svg .ds-axis {
   stroke: var(--border-strong);
   stroke-width: 1;
@@ -1980,22 +1976,9 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-.ds-tick-strong {
-  fill: var(--text-2);
-  font-weight: 500;
-}
-
 .ds-axis-title {
   fill: var(--text-3);
   font-size: 11px;
-}
-
-/* A surface-coloured outline keeps labels readable over grid lines and bars. */
-.ds-tick-halo {
-  paint-order: stroke;
-  stroke: var(--surface);
-  stroke-width: 3px;
-  stroke-linejoin: round;
 }
 
 .ds-crosshair {
@@ -2008,12 +1991,6 @@ button:disabled {
   fill: var(--text);
   font-size: 11.5px;
   font-weight: 500;
-}
-
-.ds-chart-note {
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--text-3);
 }
 
 .ds-legend {
@@ -2745,28 +2722,16 @@ button:disabled {
   margin-top: 1px;
 }
 
-.ds-pipe-pass .ds-pipe > div {
-  min-width: 0;
-}
-
-.ds-pipe-icon {
+.ds-pipe-pass .ds-pipe-icon {
   color: var(--good);
 }
 
-.ds-pipe-fail .ds-pipe > div {
-  min-width: 0;
-}
-
-.ds-pipe-icon {
+.ds-pipe-fail .ds-pipe-icon {
   color: var(--bad);
 }
 
 .ds-pipe-unobservable .ds-pipe-icon,
-.ds-pipe-not_reached .ds-pipe > div {
-  min-width: 0;
-}
-
-.ds-pipe-icon {
+.ds-pipe-not_reached .ds-pipe-icon {
   color: var(--text-3);
 }
 
@@ -2775,6 +2740,7 @@ button:disabled {
 }
 
 .ds-pipe-first {
+  border-color: var(--bad);
   border-width: 1px 1px 1px 3px;
   background: var(--bad-soft);
 }

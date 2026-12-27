@@ -43,8 +43,8 @@ nothing generates it at run time.
 
 The documents were written to look like ordinary documents of their kind: headings, numbered
 sections, short tables, cross-references between documents, and figures that are close to, but
-not, the answer (distractors). Distractors are written in words or with a different unit, so they
-cannot match the expected value.
+not, the answer (distractors). They differ from every expected value in the number or in the unit, so
+they cannot be taken for one.
 
 ## Rules a suite must pass
 
@@ -55,7 +55,7 @@ fact and the document. They keep the ground truth exact.
 |---|---|
 | Every fact is placed exactly once, in its own document | the expected page and sentence are known |
 | A fact's value and alternative differ | a `value_change` really changes the answer |
-| No value, alternative or restated form of a fact is written literally anywhere else in the documents | a stray "12 months" elsewhere would let a wrong passage look correct |
+| No value, alternative or restated form of a fact is written literally anywhere else in the documents, in digits or in words | a stray "12 months" elsewhere would let a wrong passage look correct |
 | No two facts can be read as the same value (including restated units, e.g. "100 km" and "100 kilometres") | the oracle can tell which fact an answer states |
 | Filler and notice text contain no digits and state no fact value | layout edits add no figures |
 | Fact labels and table labels are at most 38 characters | table rows keep their layout in every edit |
@@ -63,6 +63,12 @@ fact and the document. They keep the ground truth exact.
 
 The values are matched with their unit and its accepted spellings, so "8 bar" does not match
 "18 bar", and "100 km" does not match "100 km/h".
+
+One published suite breaks a rule. `northwind_handbook` also says "over five days from Monday to
+Friday", "up to five days", "at least two months in advance" and "the first three months of the next
+leave year", which are values or alternatives of its facts `sick_certificate` and `notice_period`.
+This showed when DocStress began to read numbers in words. The text stays as it is, because published
+results refer to these documents, and no published verdict depends on these sentences.
 
 ## How variants are generated
 

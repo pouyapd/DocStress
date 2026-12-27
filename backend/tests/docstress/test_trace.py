@@ -6,8 +6,9 @@ import pytest
 
 from docstress.edits import ORIGINAL, Edit, Expectation, Variant, prepare
 from docstress.model import builtin_suite
+from docstress.oracle import check_answer
 from docstress.targets.base import Citation, Observation, Passage
-from docstress.trace import diagnose
+from docstress.trace import diagnose, sentence_coverage
 
 SUITE = builtin_suite("arden_hx200")
 PREPARED = prepare(SUITE, ORIGINAL)
@@ -80,6 +81,36 @@ def test_stale_and_ambiguous_verdicts() -> None:
     assert stale.answer.verdict == "stale"
     assert both.answer.verdict == "ambiguous"
     assert not both.passed
+    # The outdated value counts in words too, alone and beside the new one.
+    for answer, verdict in (
+        ("No more than forty degrees Celsius.", "stale"),
+        ("45 °C, formerly forty degrees Celsius.", "ambiguous"),
+    ):
+        assert diagnose(expectation, Observation(answer, False), None).answer.verdict == verdict
+    # A warning of the target is part of the reason, and only when there was one.
+    warned = diagnose(expectation, Observation("40 °C or 45 °C.", False, warned=True), None)
+    assert both.stages[2].reason == "states both 45 °C and 40 °C"
+    assert warned.stages[2].reason == (
+        "states both 45 °C and 40 °C; the target warned that its sources disagree"
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "abstained", "verdict"),
+    [
+        ("It is 40 °C.", False, "correct"),
+        ("Forty degrees Celsius.", False, "correct"),
+        ("It is 35 °C.", False, "missing"),
+        (None, False, "abstained"),
+        ("", False, "abstained"),
+        (None, True, "abstained"),
+        ("I am not sure, perhaps 40 °C.", True, "abstained"),  # what the target says of itself
+    ],
+)
+def test_an_answer_that_was_not_given_is_not_judged(
+    answer: str | None, abstained: bool, verdict: str
+) -> None:
+    assert check_answer(answer, abstained, EXPECT).verdict == verdict
 
 
 def _split_before_value() -> tuple[Expectation, dict[str, list[str]]]:
@@ -116,6 +147,20 @@ def test_the_short_part_with_the_value_must_still_be_retrieved() -> None:
     diagnosis = diagnose(expectation, Observation(None, True, (passage,), ()), pages)
     assert diagnosis.status("retrieval") == "fail"
     assert diagnosis.failed_stage == "retrieval"
+
+
+def test_coverage_in_a_long_passage_of_common_letters() -> None:
+    # In a long text, difflib by default ignores the letters that are frequent in it.
+    sentence = "see that the tea is at ten"
+    passage = "it is a set at the site, " * 20 + sentence + " and that is it" * 20
+    assert all(sentence_coverage(sentence, [passage]))
+
+
+def test_parts_that_are_not_in_the_sentence_leave_it_whole() -> None:
+    sentence = "Never above 40 °C."
+    assert sentence_coverage(sentence, [sentence], ("Something else", "40 °C.")) == [True] * len(
+        sentence
+    )
 
 
 @pytest.mark.parametrize("answer", ["**40** °C", "`40 °C`", "__40__ °C.", "It is **40\n°C**."])

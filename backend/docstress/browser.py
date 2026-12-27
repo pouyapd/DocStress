@@ -56,11 +56,4 @@ def replay_json(case_json: str) -> str:
 def shrink_json(case_json: str) -> str:
     from docstress.shrink import shrink
 
-    result = shrink(json.loads(case_json))
-    return json.dumps(
-        {
-            "case": result.case,
-            "blocks": [result.blocks_before, result.blocks_after],
-            "documents": [result.documents_before, result.documents_after],
-        }
-    )
+    return json.dumps(shrink(json.loads(case_json)).to_dict())

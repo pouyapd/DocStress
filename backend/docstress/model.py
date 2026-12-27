@@ -259,8 +259,15 @@ def _validate_layout(suite: Suite) -> None:
             raise SuiteError(f"Filler and notice text must not contain figures: {sentence!r}")
 
 
+# This suite says "the first three months of the next leave year" and "over five days from Monday to
+# Friday". It was found when DocStress first read numbers in words; the text stays, because
+# published results refer to these documents.
+_KNOWN_IN_WORDS = {"northwind_handbook": {"notice_period", "sick_certificate"}}
+
+
 def _validate_unique_values(suite: Suite) -> None:
-    """A fact's value, and its alternative, are stated nowhere else in the suite.
+    """A fact's value, and its alternative, are stated nowhere else in the suite, not in words
+    either.
 
     Otherwise a system could answer from another sentence and be counted right, or an edited
     value could already be in the documents before the edit; the expected answer would no
@@ -271,11 +278,13 @@ def _validate_unique_values(suite: Suite) -> None:
         texts += [cell for block in document.blocks for row in block.rows for cell in row]
         literal = " ".join(PLACEHOLDER.sub(" ; ", text) for text in texts)
         for fact in suite.facts.values():
+            words = fact.id not in _KNOWN_IN_WORDS.get(suite.id, ())
             for value in (fact.value, fact.alternative):
-                if states(literal, value):
+                if states(literal, value, words):
                     raise SuiteError(
-                        f"Fact {fact.id!r}: {value.text} is also written literally in "
-                        f"{document.id!r}; every value a question asks about must appear once"
+                        f"Fact {fact.id!r}: {value.text} is also written literally, with digits "
+                        f"or in words, in {document.id!r}; every value a question asks about must "
+                        "appear once"
                     )
     extra = " ".join((*suite.filler, suite.superseded_notice))
     facts = list(suite.facts.values())
@@ -291,7 +300,7 @@ def _validate_unique_values(suite: Suite) -> None:
                         f"Facts {fact.id!r} and {other.id!r} can both read as {value.text}"
                     )
         for value in (fact.value, fact.alternative):
-            if states(extra, value):
+            if states(extra, value, words=True):
                 raise SuiteError(f"Filler or notice text states {value.text}")
 
 

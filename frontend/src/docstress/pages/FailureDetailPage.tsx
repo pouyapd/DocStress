@@ -17,7 +17,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { caseHttpUrl } from "../backend";
 import { caseFileName, count, download, pageList } from "../format";
 import { highlight } from "../highlight";
-import { FAMILY_HINT, STAGE_HINT, STAGE_NAME, familyName, settingName, stageColor, targetColor, targetLabel } from "../labels";
+import { FAMILY_HINT, STAGE_HINT, STAGE_NAME, familyName, settingName, targetColor, targetLabel } from "../labels";
 import { failuresOf } from "../metrics";
 import { href, navigate } from "../state/router";
 import { useWorkspace } from "../state/workspace";
@@ -97,7 +97,7 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
       download(caseFileName(row.key).replace(/\.json$/, ".min.json"), result.case);
       ws.notify({
         tone: "success",
-        title: "Minimal case downloaded",
+        title: result.minimal ? "Minimal case downloaded" : "Smaller case downloaded",
         body: `Reduced from ${count(result.documents[0], "document")} and ${count(result.blocks[0], "block")} to ${count(result.documents[1], "document")} and ${count(result.blocks[1], "block")}.`,
       });
     }
@@ -208,7 +208,7 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
             {diagnosis.stages.map((s) => {
               const first = diagnosis.failed_stage === s.stage;
               return (
-                <li key={s.stage} className={`ds-pipe ds-pipe-${s.status}${first ? " ds-pipe-first" : ""}`} style={first ? { borderColor: stageColor(s.stage) } : undefined}>
+                <li key={s.stage} className={`ds-pipe ds-pipe-${s.status}${first ? " ds-pipe-first" : ""}`}>
                   <span className="ds-pipe-icon">{STATUS[s.status].icon}</span>
                   <div>
                     <span className="ds-pipe-name">
@@ -382,7 +382,8 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
             </p>
             {shrink && typeof shrink === "object" && "case" in shrink && (
               <p className="ds-small">
-                Shrunk to {count(shrink.documents[1], "document")} and {count(shrink.blocks[1], "block")} (from {shrink.documents[0]} and {shrink.blocks[0]}).
+                Shrunk to {count(shrink.documents[1], "document")} and {count(shrink.blocks[1], "block")} (from {shrink.documents[0]} and {shrink.blocks[0]}).{" "}
+                {shrink.minimal ? "Without any one of these blocks, the failure is gone or a different one." : "The search stopped at its limit; a smaller case may exist."}
               </p>
             )}
             <div className="ds-code-row">

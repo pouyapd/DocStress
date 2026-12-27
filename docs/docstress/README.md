@@ -66,7 +66,8 @@ Answer verdicts:
 Values are matched with their unit and its accepted spellings (`°C`, `degrees Celsius`; `kg`,
 `kilograms`; ...), so "8 bar" does not match "18 bar" or "8 barrels". Capital letters matter only
 in short symbols, where they can change the unit ("3000 RPM" is 3000 rpm, "16 Gb" is not 16 GB),
-and Markdown emphasis is ignored ("**500** hours" is 500 hours).
+and Markdown emphasis is ignored ("**500** hours" is 500 hours). An answer may write a whole number
+up to one hundred in words ("three months" is 3 months, "twenty-three months" is not).
 
 **Pass and attribution.** A test passes when the answer is `correct` and the citation passes
 (or is not exposed); a correct figure cited on the wrong page fails. For a failing test, the
@@ -156,8 +157,9 @@ edit, the target and its settings, the SHA-256 of every rendered PDF, what the t
 and the diagnosis. `docstress replay case.json` renders the documents again, checks that the
 PDFs are byte-identical, runs the target and compares the diagnosis.
 
-`docstress shrink case.json` removes whole documents, then blocks, as long as the failure stays
-the same (same failed stage and verdict), and writes a smaller case. Example: a GroundedAI
+`docstress shrink case.json` leaves out whole documents, then blocks (headings, paragraphs,
+tables), as long as the failure stays the same (same failed stage and verdict). It ends when no
+block can be left out on its own any more, and writes the smaller case. Example: a GroundedAI
 failure after a page break inside the service-interval sentence shrinks from 3 documents and
 44 blocks to 1 document and 1 block.
 
@@ -165,7 +167,8 @@ failure after a page break inside the service-interval sentence shrinks from 3 d
 
 **Two systems with a language model** (tutorials of LangChain and LlamaIndex, Llama 3.1 8B): 56 of
 57 questions right on the documents as written, and 53 and 50 failures that appear only after an
-edit. Method, tables and DocStress's own errors: [EXTERNAL_SYSTEMS.md](EXTERNAL_SYSTEMS.md).
+edit (53 and 41 since DocStress reads numbers in words). Method, tables and DocStress's own errors:
+[EXTERNAL_SYSTEMS.md](EXTERNAL_SYSTEMS.md).
 
 **The two built-in systems.** All six suites against the naive baseline and the frozen GroundedAI system (676 tests each):
 
@@ -356,10 +359,10 @@ to add one: [SUITES.md](SUITES.md).
   ([DIAGNOSTIC_EVALUATION.md](DIAGNOSTIC_EVALUATION.md)) measures precision, recall and stage
   attribution on systems with injected defects; it too covers only the defect kinds DocStress
   was built for.
-* **Strict answer form.** A correct value in another unit (800 kPa for 8 bar) or in words
-  ("eight bar") fails; an answer that names the outdated value, even as outdated, is
-  ambiguous; hedging between the right value and an unrelated one, and a citation of every page,
-  pass.
+* **Strict answer form.** A correct value in another unit (800 kPa for 8 bar) fails, and so does one
+  above a hundred in words ("five hundred hours"); an answer that names the outdated value, even as
+  outdated, is ambiguous; hedging between the right value and an unrelated one, and a citation of
+  every page, pass.
 
 ## Relation to GroundedAI
 

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## DocStress 0.2.0 (2026-12-27)
+
+Notes for readers in `docs/docstress/RELEASE_NOTES.md`.
 
 - **Fixed:** the contents page of a suite wrote the values in the documents with the unit keys of
   the suite file ("25 day", "24 h", "40 C"). It now shows them as DocStress writes them in the
@@ -75,6 +77,24 @@
 - **Fixed:** GroundedAI was offered as a target when its packages were not installed. The systems page
   now says what to install.
 - **Fixed:** a link to the demo had no title, text or picture in chats and social networks.
+- **Fixed:** the answer check failed right answers that write the number as a word. It now reads whole
+  numbers up to one hundred ("three months", "twenty-four hours"), and does not take "twenty-three
+  months" for 3 months. In the study, 9 failed answers were right: the LlamaIndex example now has 629
+  right answers instead of 620. The page keeps the numbers of the run and lists every change;
+  `scripts/external_systems.py corrected` recomputes them from the saved answers. The benchmark and
+  the development split of the diagnostic evaluation do not change.
+- **Fixed:** a suite was accepted when it also stated the value of a fact in words somewhere else. It is
+  refused now, with one documented exception in a published suite (`docs/docstress/SUITES.md`).
+- **Fixed:** `docstress shrink` could stop before the case was as small as possible: a block that it had
+  to keep at first was not tried again after others were gone. Of 166 failures of the baseline, 13
+  came out larger than necessary. The search now ends only when no single block can be left out, and
+  says so when it stops at its limit before that.
+- **Fixed:** on the page of a failure, the icons of passed and failed stages were all grey, and the frame
+  of the failed stage was green when the failure started at the answer. Passed is green and failed is
+  red again. A test looks for style rules that contradict each other.
+- **New:** `docstress --version`.
+- **New:** tests for 40 places where a small error in the engine, put there on purpose, was noticed by
+  no test.
 
 ## DocStress 0.1.0 (2026-12-26)
 

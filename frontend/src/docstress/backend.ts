@@ -82,6 +82,8 @@ export interface ShrinkResult {
   case: Record<string, unknown>;
   blocks: [number, number];
   documents: [number, number];
+  /** No further block can be left out on its own; false when the search stopped at its limit. */
+  minimal: boolean;
 }
 
 export interface HttpCheckResult {
