@@ -124,6 +124,7 @@ The planted-bug counts per suite are in [BENCHMARK.md](BENCHMARK.md).
 1. Copy a suite JSON file and change it. Keep the rules above in mind; loading the suite will
    point out any that fail.
 2. Run `docstress run --suite your_suite --target reference --target reference-blind` (every
-   test must pass) and `docstress validate --suite your_suite` (no misses, no false alarms).
+   test must pass) and `docstress validate --suite your_suite` (every line says "ok", or "not
+   tested" when your suite has no test in which that bug can show).
 3. Add it to `backend/docstress/suites/` to make it built-in. The methodology tests then cover it
    automatically.

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed:** `docstress validate` with a suite of your own said "FAILED (0 problems)" for a planted bug
+  that cannot show in that suite, for example when every value is in a table. It says "not tested"
+  now, and only a real problem fails the command.
+
 ## DocStress 0.2.0 (2026-12-27)
 
 Notes for readers in `docs/docstress/RELEASE_NOTES.md`.
