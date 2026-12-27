@@ -2,7 +2,7 @@
 
 The JSON files are the run's own records, copied unchanged from the Colab run folder; MANIFEST.json
 holds their SHA-256 hashes. These tests keep the files unchanged and keep the figures quoted in
-docs/FINETUNING.md, docs/PORTFOLIO_SUMMARY.md and the README tied to them.
+docs/FINETUNING.md and the README tied to them.
 """
 
 from __future__ import annotations
