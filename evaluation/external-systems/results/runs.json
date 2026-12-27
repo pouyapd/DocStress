@@ -1,0 +1,386 @@
+[
+ {
+  "system": "LangChain example",
+  "suite": "arden_hx200",
+  "commit": "3a8c27ee35f66d2ee1ef08f2430a23cca2aa91fa",
+  "workflow_run": "52012252949",
+  "started": "2026-12-26T21:40:55Z",
+  "seconds": 6571,
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "ollama": "0.40.26",
+  "model": {
+   "name": "llama3.1:8b",
+   "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+   "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "llama",
+    "families": [
+     "llama"
+    ],
+    "parameter_size": "8.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 131072,
+    "embedding_length": 4096,
+    "runner": "ggml"
+   }
+  },
+  "embeddings": "models--sentence-transformers--all-mpnet-base-v2@e8c3b32edf5434bc2275fc9bab85f82640a19130",
+  "tests": 134,
+  "failures": 14,
+  "replayed": 14,
+  "reproduced": 14
+ },
+ {
+  "system": "LangChain example",
+  "suite": "harbor_ebike",
+  "commit": "3a8c27ee35f66d2ee1ef08f2430a23cca2aa91fa",
+  "workflow_run": "52012252949",
+  "started": "2026-12-26T21:42:31Z",
+  "seconds": 3287,
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "ollama": "0.40.26",
+  "model": {
+   "name": "llama3.1:8b",
+   "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+   "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "llama",
+    "families": [
+     "llama"
+    ],
+    "parameter_size": "8.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 131072,
+    "embedding_length": 4096,
+    "runner": "ggml"
+   }
+  },
+  "embeddings": "models--sentence-transformers--all-mpnet-base-v2@e8c3b32edf5434bc2275fc9bab85f82640a19130",
+  "tests": 119,
+  "failures": 8,
+  "replayed": 8,
+  "reproduced": 8
+ },
+ {
+  "system": "LangChain example",
+  "suite": "kestrel_sla",
+  "commit": "3a8c27ee35f66d2ee1ef08f2430a23cca2aa91fa",
+  "workflow_run": "52012252949",
+  "started": "2026-12-26T21:40:16Z",
+  "seconds": 2455,
+  "cpu": "Intel(R) Xeon(R) 6975P-C",
+  "ollama": "0.40.26",
+  "model": {
+   "name": "llama3.1:8b",
+   "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+   "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "llama",
+    "families": [
+     "llama"
+    ],
+    "parameter_size": "8.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 131072,
+    "embedding_length": 4096,
+    "runner": "ggml"
+   }
+  },
+  "embeddings": "models--sentence-transformers--all-mpnet-base-v2@e8c3b32edf5434bc2275fc9bab85f82640a19130",
+  "tests": 105,
+  "failures": 4,
+  "replayed": 4,
+  "reproduced": 4
+ },
+ {
+  "system": "LangChain example",
+  "suite": "northwind_handbook",
+  "commit": "3a8c27ee35f66d2ee1ef08f2430a23cca2aa91fa",
+  "workflow_run": "52012252949",
+  "started": "2026-12-26T21:40:15Z",
+  "seconds": 3419,
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "ollama": "0.40.26",
+  "model": {
+   "name": "llama3.1:8b",
+   "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+   "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "llama",
+    "families": [
+     "llama"
+    ],
+    "parameter_size": "8.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 131072,
+    "embedding_length": 4096,
+    "runner": "ggml"
+   }
+  },
+  "embeddings": "models--sentence-transformers--all-mpnet-base-v2@e8c3b32edf5434bc2275fc9bab85f82640a19130",
+  "tests": 104,
+  "failures": 17,
+  "replayed": 17,
+  "reproduced": 16
+ },
+ {
+  "system": "LangChain example",
+  "suite": "orchard_fire_safety",
+  "commit": "3a8c27ee35f66d2ee1ef08f2430a23cca2aa91fa",
+  "workflow_run": "52012252949",
+  "started": "2026-12-26T21:39:49Z",
+  "seconds": 4913,
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "ollama": "0.40.26",
+  "model": {
+   "name": "llama3.1:8b",
+   "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+   "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "llama",
+    "families": [
+     "llama"
+    ],
+    "parameter_size": "8.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 131072,
+    "embedding_length": 4096,
+    "runner": "ggml"
+   }
+  },
+  "embeddings": "models--sentence-transformers--all-mpnet-base-v2@e8c3b32edf5434bc2275fc9bab85f82640a19130",
+  "tests": 97,
+  "failures": 7,
+  "replayed": 7,
+  "reproduced": 7
+ },
+ {
+  "system": "LangChain example",
+  "suite": "vela_centrifuge",
+  "commit": "3a8c27ee35f66d2ee1ef08f2430a23cca2aa91fa",
+  "workflow_run": "52012252949",
+  "started": "2026-12-26T21:39:54Z",
+  "seconds": 2136,
+  "cpu": "AMD EPYC 9V45 96-Core Processor",
+  "ollama": "0.40.26",
+  "model": {
+   "name": "llama3.1:8b",
+   "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+   "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "llama",
+    "families": [
+     "llama"
+    ],
+    "parameter_size": "8.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 131072,
+    "embedding_length": 4096,
+    "runner": "ggml"
+   }
+  },
+  "embeddings": "models--sentence-transformers--all-mpnet-base-v2@e8c3b32edf5434bc2275fc9bab85f82640a19130",
+  "tests": 117,
+  "failures": 9,
+  "replayed": 9,
+  "reproduced": 8
+ },
+ {
+  "system": "LlamaIndex example",
+  "suite": "arden_hx200",
+  "commit": "3a8c27ee35f66d2ee1ef08f2430a23cca2aa91fa",
+  "workflow_run": "52012252949",
+  "started": "2026-12-26T21:39:57Z",
+  "seconds": 2750,
+  "cpu": "Intel(R) Xeon(R) 6975P-C",
+  "ollama": "0.40.26",
+  "model": {
+   "name": "llama3.1:8b",
+   "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+   "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "llama",
+    "families": [
+     "llama"
+    ],
+    "parameter_size": "8.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 131072,
+    "embedding_length": 4096,
+    "runner": "ggml"
+   }
+  },
+  "embeddings": "models--BAAI--bge-base-en-v1.5@a5beb1e3e68b9ab74eb54cfd186867f64f240e1a",
+  "tests": 134,
+  "failures": 11,
+  "replayed": 11,
+  "reproduced": 11
+ },
+ {
+  "system": "LlamaIndex example",
+  "suite": "harbor_ebike",
+  "commit": "3a8c27ee35f66d2ee1ef08f2430a23cca2aa91fa",
+  "workflow_run": "52012252949",
+  "started": "2026-12-26T21:39:51Z",
+  "seconds": 3929,
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "ollama": "0.40.26",
+  "model": {
+   "name": "llama3.1:8b",
+   "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+   "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "llama",
+    "families": [
+     "llama"
+    ],
+    "parameter_size": "8.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 131072,
+    "embedding_length": 4096,
+    "runner": "ggml"
+   }
+  },
+  "embeddings": "models--BAAI--bge-base-en-v1.5@a5beb1e3e68b9ab74eb54cfd186867f64f240e1a",
+  "tests": 119,
+  "failures": 8,
+  "replayed": 8,
+  "reproduced": 8
+ },
+ {
+  "system": "LlamaIndex example",
+  "suite": "kestrel_sla",
+  "commit": "3a8c27ee35f66d2ee1ef08f2430a23cca2aa91fa",
+  "workflow_run": "52012252949",
+  "started": "2026-12-26T21:40:20Z",
+  "seconds": 2242,
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "ollama": "0.40.26",
+  "model": {
+   "name": "llama3.1:8b",
+   "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+   "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "llama",
+    "families": [
+     "llama"
+    ],
+    "parameter_size": "8.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 131072,
+    "embedding_length": 4096,
+    "runner": "ggml"
+   }
+  },
+  "embeddings": "models--BAAI--bge-base-en-v1.5@a5beb1e3e68b9ab74eb54cfd186867f64f240e1a",
+  "tests": 105,
+  "failures": 3,
+  "replayed": 3,
+  "reproduced": 3
+ },
+ {
+  "system": "LlamaIndex example",
+  "suite": "northwind_handbook",
+  "commit": "3a8c27ee35f66d2ee1ef08f2430a23cca2aa91fa",
+  "workflow_run": "52012252949",
+  "started": "2026-12-26T21:40:14Z",
+  "seconds": 1845,
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "ollama": "0.40.26",
+  "model": {
+   "name": "llama3.1:8b",
+   "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+   "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "llama",
+    "families": [
+     "llama"
+    ],
+    "parameter_size": "8.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 131072,
+    "embedding_length": 4096,
+    "runner": "ggml"
+   }
+  },
+  "embeddings": "models--BAAI--bge-base-en-v1.5@a5beb1e3e68b9ab74eb54cfd186867f64f240e1a",
+  "tests": 104,
+  "failures": 16,
+  "replayed": 16,
+  "reproduced": 16
+ },
+ {
+  "system": "LlamaIndex example",
+  "suite": "orchard_fire_safety",
+  "commit": "3a8c27ee35f66d2ee1ef08f2430a23cca2aa91fa",
+  "workflow_run": "52012252949",
+  "started": "2026-12-26T21:40:21Z",
+  "seconds": 1860,
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "ollama": "0.40.26",
+  "model": {
+   "name": "llama3.1:8b",
+   "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+   "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "llama",
+    "families": [
+     "llama"
+    ],
+    "parameter_size": "8.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 131072,
+    "embedding_length": 4096,
+    "runner": "ggml"
+   }
+  },
+  "embeddings": "models--BAAI--bge-base-en-v1.5@a5beb1e3e68b9ab74eb54cfd186867f64f240e1a",
+  "tests": 97,
+  "failures": 9,
+  "replayed": 9,
+  "reproduced": 9
+ },
+ {
+  "system": "LlamaIndex example",
+  "suite": "vela_centrifuge",
+  "commit": "3a8c27ee35f66d2ee1ef08f2430a23cca2aa91fa",
+  "workflow_run": "52012252949",
+  "started": "2026-12-26T21:39:58Z",
+  "seconds": 1479,
+  "cpu": "Intel(R) Xeon(R) 6973P-C",
+  "ollama": "0.40.26",
+  "model": {
+   "name": "llama3.1:8b",
+   "digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+   "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "llama",
+    "families": [
+     "llama"
+    ],
+    "parameter_size": "8.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 131072,
+    "embedding_length": 4096,
+    "runner": "ggml"
+   }
+  },
+  "embeddings": "models--BAAI--bge-base-en-v1.5@a5beb1e3e68b9ab74eb54cfd186867f64f240e1a",
+  "tests": 117,
+  "failures": 9,
+  "replayed": 9,
+  "reproduced": 9
+ }
+]

@@ -60,10 +60,11 @@ jobs:
           python -m pip install playwright==1.58.0
           python -m playwright install --with-deps chromium
           python scripts/e2e_docstress.py
-      - name: Put the site together (index page, redirect from /docstress/)
+      - name: Put the site together (index page, link preview picture, redirect from /docstress/)
         run: |
           cp -r frontend/dist-docstress-browser site
           cp site/docstress.html site/index.html
+          cp docs/docstress/social-preview.png site/
           mkdir site/docstress
           cp frontend/pages/redirect-to-docstress.html site/docstress/index.html
       - uses: actions/upload-pages-artifact@v5

@@ -151,6 +151,8 @@ function RunReport({ run, actions }: { run: RunEntry; actions: ReactNode }) {
   const suiteFacts = Object.keys(report.suite.facts).length;
   const facts = new Set(report.results.map((r) => r.fact)).size;
   const base = `docstress-${report.suite.id}-${run.id}`;
+  // A control is right by design, so its pairs say nothing; the JSON file has them all.
+  const pairs = report.comparisons.filter((c) => isEvaluated(c.a) && isEvaluated(c.b));
 
   return (
     <article className="ds-report">
@@ -194,11 +196,11 @@ function RunReport({ run, actions }: { run: RunEntry; actions: ReactNode }) {
             <li key={line}>{line}</li>
           ))}
         </ul>
-        {report.comparisons.length > 0 && (
+        {pairs.length > 0 && (
           <>
             <h3 className="ds-h3">Paired comparisons</h3>
             <ul className="ds-summary-list">
-              {report.comparisons.map((c) => (
+              {pairs.map((c) => (
                 <li key={`${c.a}-${c.b}`}>
                   {targetLabel(c.a)} vs {targetLabel(c.b)} on {count(c.paired_tests, "paired test")}: only {targetLabel(c.a)} passed{" "}
                   {c.only_a_passed}, only {targetLabel(c.b)} passed {c.only_b_passed}; exact McNemar p ={" "}

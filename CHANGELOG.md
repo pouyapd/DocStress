@@ -58,6 +58,23 @@
   tutorials of LangChain and LlamaIndex with a local language model, and a small server to copy for
   your own. The protocol of a study with them is in `evaluation/external-systems/PROTOCOL.md`; it was
   published before the run.
+- **New:** the results of that study: `docs/docstress/EXTERNAL_SYSTEMS.md`. Both systems answered 56 of
+  57 questions right on the documents as written, and failed 53 and 50 tests only after an edit. Five
+  of six predictions held. The page also lists what DocStress got wrong. All reports and answers are
+  in `evaluation/external-systems/results/`, and tests compare the page with them.
+- **New:** the sample runs of the demo hold the recorded answers of these two systems next to the
+  built-in ones, marked with the date of the run.
+- **Fixed:** with systems that hide a stage or have long names, the Overview scrolled sideways on
+  small laptops, the Reports and failure pages on phones, tooltips left the screen, and labels of the
+  chart "Growing edit" lay on top of each other.
+- **Fixed:** in a line chart, a system with the same values as another one was hidden under its line.
+  Such a line now alternates the colours, and such a point shows them as rings.
+- **Fixed:** the replay command of a failure did not quote file names with spaces. In the browser demo,
+  Replay was offered for a system behind HTTP, which Python in a page cannot reach; the page now says
+  how to replay such a case.
+- **Fixed:** GroundedAI was offered as a target when its packages were not installed. The systems page
+  now says what to install.
+- **Fixed:** a link to the demo had no title, text or picture in chats and social networks.
 
 ## DocStress 0.1.0 (2026-12-26)
 

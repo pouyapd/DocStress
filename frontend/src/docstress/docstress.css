@@ -285,7 +285,10 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* The containing block of everything inside, or hidden text for screen readers in a wide table
+   would escape the scroll box and widen the page. */
 .ds-scroll-x {
+  position: relative;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -721,6 +724,7 @@ button:disabled {
 .ds-page {
   display: grid;
   gap: 20px;
+  overflow-wrap: break-word; /* a file name longer than the screen breaks, it does not widen the page */
   animation: ds-enter var(--med) var(--ease);
 }
 
@@ -1458,19 +1462,18 @@ button:disabled {
 }
 
 .ds-hint {
-  position: relative;
   border-bottom: 1px dotted var(--text-3);
   cursor: help;
 }
 
+/* As wide as the card it explains (its containing block): it never reaches over the page's edge. */
 .ds-hint::after {
   content: attr(data-hint);
   position: absolute;
-  left: 0;
-  top: calc(100% + 8px);
+  left: 8px;
+  right: 8px;
+  top: 42px;
   z-index: 40;
-  width: max-content;
-  max-width: 280px;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--surface-3);
@@ -1599,7 +1602,7 @@ button:disabled {
 }
 
 .ds-cell-question {
-  max-width: 360px;
+  max-width: clamp(200px, 20vw, 360px);
 }
 
 .ds-pagination {
@@ -1773,6 +1776,7 @@ button:disabled {
 }
 
 .ds-metric {
+  position: relative;
   display: grid;
   gap: 4px;
   align-content: start;
@@ -1850,6 +1854,7 @@ button:disabled {
 }
 
 .ds-rank {
+  container-type: inline-size;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1859,7 +1864,7 @@ button:disabled {
 
 .ds-rank li {
   display: grid;
-  grid-template-columns: 72px minmax(110px, auto) minmax(60px, 1fr) auto;
+  grid-template-columns: 72px minmax(0, max-content) minmax(60px, 1fr) auto;
   align-items: center;
   gap: 12px;
 }
@@ -1896,6 +1901,16 @@ button:disabled {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   white-space: nowrap;
+}
+
+@container (max-width: 430px) {
+  .ds-rank li {
+    grid-template-columns: 68px minmax(0, 1fr) auto;
+  }
+
+  .ds-rank-bar {
+    display: none;
+  }
 }
 
 .ds-feature-failure {
@@ -3443,14 +3458,6 @@ button:disabled {
 
   .ds-page-head h1 {
     font-size: 19px;
-  }
-
-  .ds-rank li {
-    grid-template-columns: 68px minmax(0, 1fr) auto;
-  }
-
-  .ds-rank-bar {
-    display: none;
   }
 
   .ds-interval-axis,

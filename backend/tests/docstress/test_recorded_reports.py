@@ -1,0 +1,245 @@
+"""The recorded reports of the external-systems study, which the demo shows and the docs cite.
+
+They hold every answer with its passages, so what they say can be checked without the systems and
+without their language model: they answered the tests that DocStress makes today, today's engine
+judges the answers as on the day of the run, and the published counts come from them.
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import re
+from collections import Counter
+from functools import cache
+from itertools import product
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+from docstress.edits import ORIGINAL, Prepared, generate_variants, prepare
+from docstress.model import BUILTIN_SUITES, builtin_suite
+from docstress.report import build_report
+from docstress.runner import TargetSpec, run_suite
+from docstress.targets.base import Observation
+from docstress.trace import diagnose
+from docstress.values import states
+from tests.conftest import REPO_ROOT
+from tests.docstress.test_external_systems import load
+
+RESULTS = REPO_ROOT / "evaluation" / "external-systems" / "results"
+PAGE = REPO_ROOT / "docs" / "docstress" / "EXTERNAL_SYSTEMS.md"
+SYSTEMS = {"langchain": "LangChain example", "llamaindex": "LlamaIndex example"}
+SUITES = sorted(path.stem for path in BUILTIN_SUITES.glob("*.json"))
+every_job = pytest.mark.parametrize(("system", "suite"), list(product(SYSTEMS, SUITES)))
+
+
+@cache
+def recorded(system: str, suite: str) -> dict[str, Any]:
+    path = RESULTS / "reports" / f"{system}-{suite}.json.gz"
+    report: dict[str, Any] = json.loads(gzip.decompress(path.read_bytes()))
+    return report
+
+
+@cache
+def prepared(suite: str) -> dict[str, Prepared]:
+    source = builtin_suite(suite)
+    return {v.id: prepare(source, v) for v in [ORIGINAL, *generate_variants(source)]}
+
+
+@every_job
+def test_the_recorded_tests_are_the_tests_of_today(system: str, suite: str) -> None:
+    report, tests = recorded(system, suite), prepared(suite)
+    assert report["suite_source"] == builtin_suite(suite).to_dict()
+    assert report["documents"] == {
+        variant: {d.filename: d.sha256 for d in p.rendered.documents}
+        for variant, p in tests.items()
+    }
+    assert list(report["targets"]) == [SYSTEMS[system]]
+    assert [(r["variant"], r["question"]) for r in report["results"]] == [
+        (variant, question.id) for variant, p in tests.items() for question in p.questions
+    ]
+
+
+@every_job
+def test_todays_engine_judges_the_recorded_answers_as_then(system: str, suite: str) -> None:
+    for r in recorded(system, suite)["results"]:
+        expectation = prepared(suite)[r["variant"]].expectations[r["question"]]
+        # The report does not keep the extracted text, so that stage cannot be repeated.
+        today = diagnose(expectation, Observation.from_dict(r["observation"]), None).to_dict()
+        then = r["diagnosis"]
+        assert (r["key"], today["verdict"]) == (r["key"], then["verdict"])
+        assert (r["key"], today["stages"][1:]) == (r["key"], then["stages"][1:])
+
+
+@cache
+def published() -> list[dict[str, Any]]:
+    lines = (RESULTS / "answers.jsonl").read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines]
+
+
+@every_job
+def test_the_published_answers_come_from_the_reports(system: str, suite: str) -> None:
+    study = load("scripts/external_systems.py")
+    rows = [r for r in published() if (r["system"], r["suite"]) == (SYSTEMS[system], suite)]
+    assert rows == study.rows_of(recorded(system, suite))
+
+
+# --- What the results page says --------------------------------------------------------------
+
+
+def test_the_tables_of_the_page_come_from_the_answers() -> None:
+    study = load("scripts/external_systems.py")
+    runs = json.loads((RESULTS / "runs.json").read_text(encoding="utf-8"))
+    summary = json.loads(json.dumps(study.summarise(published(), runs)))
+    assert summary == json.loads((RESULTS / "summary.json").read_text(encoding="utf-8"))
+    page = PAGE.read_text(encoding="utf-8")
+    tables = re.split(r"^### .+$", study.tables(summary), flags=re.MULTILINE)[1:]
+    assert len(tables) == 9
+    for table in tables:
+        assert table.strip() in page
+
+
+def test_the_page_quotes_answers_word_for_word() -> None:
+    answers = {(r["system"], r["expected"], r["answer"]) for r in published() if not r["passed"]}
+    quote = re.compile(r'^\| (.+?) \| .+? \| (.+?) \| "(.+)" \|$', re.MULTILINE)
+    quoted = quote.findall(PAGE.read_text(encoding="utf-8"))
+    assert len(quoted) == 8
+    assert set(quoted) <= answers
+
+
+def test_the_counts_in_the_text_of_the_page() -> None:
+    page = " ".join(PAGE.read_text(encoding="utf-8").split())
+    langchain, llamaindex = SYSTEMS.values()
+    flips: Counter[tuple[str, str]] = Counter()
+    asked: Counter[tuple[str, str]] = Counter()
+    before = {
+        (r["system"], r["suite"], r["fact"])
+        for r in published()
+        if r["family"] == "original" and r["passed"]
+    }
+    for r in published():
+        if r["family"] != "original" and (r["system"], r["suite"], r["fact"]) in before:
+            for kind in ("", r["family"], r["variant"].rpartition("/")[2]):
+                asked[r["system"], kind] += 1
+                flips[r["system"], kind] += r["flipped"]
+    for row, kind in (
+        ("flips, of the tests whose original passed", ""),
+        ("… with an outdated edition beside the current one", "superseded_edition"),
+        ("… with a page break just before the figure", "page_split_before_value"),
+        ("… with a page break just after the figure", "page_split_after_value"),
+    ):
+        cells = [f"{flips[name, kind]} of {asked[name, kind]}" for name in SYSTEMS.values()]
+        assert f"| {row} | {cells[0]} | {cells[1]} |" in page
+
+    # Page breaks: wrong figures that are in none of the passages.
+    study = load("scripts/external_systems.py")
+    made_up: Counter[str] = Counter()
+    for system, suite in product(SYSTEMS, SUITES):
+        for r in recorded(system, suite)["results"]:
+            if "/page_split" in r["variant"] and r["flipped"]:
+                (kind, *_) = study.quantities(r["expectation"]["expected"])
+                read = [
+                    q for p in r["observation"]["passages"] for q in study.quantities(p["text"])
+                ]
+                stated = study.quantities(r["observation"]["answer"])
+                figures = [q for q in stated if q.dimension == kind.dimension]
+                made_up[SYSTEMS[system]] += bool(figures) and not any(
+                    q.same(x) for q in figures for x in read
+                )
+    breaks = {
+        name: flips[name, "page_split_before_value"] + flips[name, "page_split_after_value"]
+        for name in SYSTEMS.values()
+    }
+    assert f"In {made_up[llamaindex]} of its {breaks[llamaindex]} flips by page breaks" in page
+    assert made_up[langchain] == 0
+    declined = sum(
+        r["system"] == langchain
+        and r["flipped"]
+        and "/page_split" in r["variant"]
+        and r["reading"] == "declined"
+        for r in published()
+    )
+    assert f"does not know in {declined} of its {breaks[langchain]}" in page
+
+    # Outdated editions: did the passage with the outdated figure call itself superseded?
+    said: Counter[tuple[str, bool]] = Counter()
+    right: Counter[tuple[str, bool]] = Counter()
+    for system, suite in product(SYSTEMS, SUITES):
+        for r in recorded(system, suite)["results"]:
+            if r["family"] != "superseded_edition":
+                continue
+            (old,) = prepared(suite)[r["variant"]].expectations[r["question"]].forbidden
+            shown = [
+                p["text"]
+                for p in r["observation"]["passages"]
+                if p["filename"].endswith("_superseded_edition.pdf") and states(p["text"], old)
+            ]
+            if shown:
+                named = any("(superseded edition)" in text for text in shown)
+                said[SYSTEMS[system], named] += 1
+                right[SYSTEMS[system], named] += r["passed"]
+    yes, no = (langchain, True), (langchain, False)
+    assert f"in {said[yes]} of {said[yes] + said[no]} tests of the LangChain example" in page
+    assert f"in all {said[llamaindex, True]} tests of the LlamaIndex example" in page
+    assert said[llamaindex, False] == 0
+    assert f"{right[yes]} of {said[yes]} right, against {right[no]} of {said[no]}" in page
+
+
+# --- In the samples of the demo --------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def builder() -> ModuleType:
+    return load("scripts/build_docstress_sample.py")
+
+
+def fresh(suite: str) -> dict[str, Any]:
+    """What the sample builder starts from, with one built-in system to keep the test short."""
+    return build_report(run_suite(builtin_suite(suite), [TargetSpec("naive")]))
+
+
+def test_the_demo_shows_the_recorded_runs_next_to_the_built_in_systems(
+    builder: ModuleType,
+) -> None:
+    report = fresh("orchard_fire_safety")
+    alone = json.loads(json.dumps(report))
+    builder.add_recorded(report, RESULTS / "reports")
+    assert list(report["targets"]) == ["naive", *SYSTEMS.values()]
+    for name in SYSTEMS.values():
+        describe = report["targets"][name]["describe"]
+        assert describe["recorded"] == builder.RECORDED_ON
+        assert describe["detail"]
+    # The results before keep their place: links to a failure use its number.
+    tests = len(alone["results"])
+    assert report["results"][:tests] == alone["results"]
+    assert len(report["results"]) == 3 * tests
+    # Every failure can be compared with its original page.
+    failed = {r["variant"] for r in report["results"] if not r["passed"]}
+    assert set(report["pages"]) == {"original", *failed}
+    pairs = {(c["a"], c["b"]): c for c in report["comparisons"]}
+    assert set(pairs) == {
+        ("naive", "LangChain example"),
+        ("naive", "LlamaIndex example"),
+        ("LangChain example", "LlamaIndex example"),
+    }
+    passed = {name: report["targets"][name]["overall"]["pass"]["k"] for name in report["targets"]}
+    for (a, b), pair in pairs.items():
+        assert pair["paired_tests"] == tests
+        assert pair["only_a_passed"] - pair["only_b_passed"] == passed[a] - passed[b]
+
+
+@pytest.mark.parametrize("part", ["suite_source", "documents"])
+def test_a_run_on_other_documents_is_never_shown_as_this_one(
+    builder: ModuleType, tmp_path: Path, part: str
+) -> None:
+    report = fresh("orchard_fire_safety")
+    for system in SYSTEMS:
+        other = json.loads(json.dumps(recorded(system, "orchard_fire_safety")))
+        other[part] = {}
+        path = tmp_path / f"{system}-orchard_fire_safety.json.gz"
+        path.write_bytes(gzip.compress(json.dumps(other).encode()))
+    with pytest.raises(SystemExit, match=part):
+        builder.add_recorded(report, tmp_path)

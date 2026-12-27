@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { caseHttpUrl } from "../backend";
 import { caseFileName, count, download, pageList } from "../format";
 import { highlight } from "../highlight";
 import { FAMILY_HINT, STAGE_HINT, STAGE_NAME, familyName, settingName, stageColor, targetColor, targetLabel } from "../labels";
@@ -82,10 +83,13 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
   const key = `${run.id}::${row.key}`;
   const replay = ws.replays[key];
   const shrink = ws.shrinks[key];
-  const cli = `docstress replay ${caseFileName(row.key)}`;
+  const file = caseFileName(row.key);
+  const cli = `docstress replay ${file.includes(" ") ? `"${file}"` : file}`;
   const diff = original ? wordDiff(original.sentence, location.sentence) : [];
   const changed = diff.some((d) => d.kind !== "same");
   const edited = row.family !== "original"; // a failure on the documents as written has no "before"
+  // Python in the page has no network, so a system behind HTTP can only be asked again from outside.
+  const serverUrl = ws.mode === "browser" ? caseHttpUrl({ target: report.targets[row.target] }) : null;
 
   async function runShrink() {
     const result = await ws.shrink(run!.id, row.key);
@@ -143,7 +147,7 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
             <Button icon={Download} onClick={() => download(caseFileName(row.key), caseFromReport(report, row.key))}>
               Download case
             </Button>
-            {ws.backend && (
+            {ws.backend && !serverUrl && (
               <>
                 <Button icon={RefreshCw} loading={replay === "running"} disabled={replay === "running"} onClick={() => ws.replay(run.id, row.key)}>
                   {replay === "running" ? "Replaying…" : "Replay"}
@@ -369,7 +373,11 @@ export function FailureDetailPage({ runId, failureId, params }: { runId: string;
               ) : replay === "running" ? (
                 "Replaying…"
               ) : (
-                <span className="ds-muted">Not replayed in this session.{ws.backend ? " Use Replay above." : " Download the case and replay it with the command below."}</span>
+                <span className="ds-muted">
+                  {serverUrl
+                    ? `This system answered over HTTP, outside this page. Start it at ${serverUrl}, download the case and replay it with the command below.`
+                    : `Not replayed in this session. ${ws.backend ? "Use Replay above." : "Download the case and replay it with the command below."}`}
+                </span>
               )}
             </p>
             {shrink && typeof shrink === "object" && "case" in shrink && (

@@ -46,6 +46,8 @@ export interface TargetInfo {
   stages: string[];
   runs_in: ("cli" | "local" | "browser")[];
   detail: string;
+  /** False when Python packages the target needs are missing here (GroundedAI's are optional). */
+  installed?: boolean;
 }
 
 export interface Info {

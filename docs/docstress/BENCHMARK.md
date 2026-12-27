@@ -141,8 +141,8 @@ Every kind of failure below was checked by reading the system's own output in th
 * **Synthetic documents, one author.** The suites are fictional, clean, single-column PDFs in
   English, written in one style. The results show how two systems react to controlled changes;
   they do not estimate accuracy on real document collections.
-* **Two small systems.** Neither system uses a language model. Results for LLM-based pipelines
-  could be very different; testing one needs the HTTP target and a test instance of it.
+* **Two small systems.** Neither uses a language model. Two that do answered the same tests and
+  behave differently: [EXTERNAL_SYSTEMS.md](EXTERNAL_SYSTEMS.md).
 * **57 facts.** Intervals are wide, and tests of one fact are correlated (see Clustering).
 * **One question type.** Every question asks for a single figure with a unit.
 * **`value_change` and `unit_restate` show no flips** because every variant is indexed from

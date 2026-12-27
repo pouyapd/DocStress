@@ -9,7 +9,7 @@ import { failuresOf, familyPerformance, isEvaluated, rankLabels, rankTargets, ta
 import { readFlag, writeFlag } from "../state/preferences";
 import { href, navigate } from "../state/router";
 import { useWorkspace } from "../state/workspace";
-import type { Rate } from "../types";
+import type { Comparison, Rate } from "../types";
 import { Badge, Button, Card, EmptyState, Hint, Segmented, SkeletonCards } from "../ui/ui";
 import { NoRun, PageHeader, SourceBadge, SyntheticBadge, formatWhen, plannedTests, quickRunFor, samePlan } from "./shared";
 
@@ -30,8 +30,30 @@ function rateDetail(rate: Rate): string {
   return `${rate.k} of ${rate.n} · 95% CI ${interval(rate.ci95)}`;
 }
 
+/** The McNemar test of each pair; from four targets on, only the pairs it separates. */
+function PairedTests({ pairs }: { pairs: Comparison[] }) {
+  if (pairs.length > 3) {
+    const apart = pairs.filter((c) => c.mcnemar_p < 0.05);
+    return (
+      <p className="ds-note">
+        The exact McNemar test separates {apart.length || "none"} of the {pairs.length} pairs (p &lt; 0.05, not adjusted for several tests)
+        {apart.length > 0 && `: ${andList(apart.map((c) => `${targetLabel(c.a)} vs ${targetLabel(c.b)}`))}`}.{" "}
+        <a className="ds-link" href={href(["reports"])}>
+          All pairs
+        </a>
+      </p>
+    );
+  }
+  return pairs.map((c) => (
+    <p key={`${c.a}-${c.b}`} className="ds-note">
+      {targetLabel(c.a)} vs {targetLabel(c.b)}: exact McNemar p = {c.mcnemar_p < 0.001 ? c.mcnemar_p.toExponential(1) : c.mcnemar_p.toFixed(3)}
+      {c.mcnemar_p >= 0.05 ? " (this run does not separate them)." : "."}
+    </p>
+  ));
+}
+
 export function OverviewPage() {
-  const { activeRun, runs, runsLoading, backend, catalog, startRun, execution, setActiveRun, suiteId } = useWorkspace();
+  const { activeRun, runs, runsLoading, backend, catalog, startRun, execution, setActiveRun, suiteId, mode } = useWorkspace();
   const [welcome, setWelcome] = useState(() => !readFlag("docstress.welcomeDismissed"));
   const report = activeRun?.report ?? null;
   const evaluated = useMemo(() => (report ? Object.keys(report.targets).filter(isEvaluated) : []), [report]);
@@ -41,8 +63,9 @@ export function OverviewPage() {
   const allMetrics = useMemo(() => (report ? evaluated.map((t) => targetMetrics(report, t)) : []), [report, evaluated]);
   const ranked = useMemo(() => (report ? rankTargets(report) : []), [report]);
   const ranks = rankLabels(ranked);
+  const uncited = ranked.filter((m) => !m.exposed.citation);
   const suite = catalog?.suites.find((s) => s.id === suiteId);
-  const quick = quickRunFor(suite);
+  const quick = quickRunFor(suite, catalog, mode);
   const quickTests = plannedTests(suite, quick);
   const busy = execution.status === "running" || execution.status === "starting";
 
@@ -293,14 +316,13 @@ export function OverviewPage() {
                   ))}
                 </ol>
               )}
-              {report.comparisons
-                .filter((c) => isEvaluated(c.a) && isEvaluated(c.b))
-                .map((c) => (
-                  <p key={`${c.a}-${c.b}`} className="ds-note">
-                    {targetLabel(c.a)} vs {targetLabel(c.b)}: exact McNemar p = {c.mcnemar_p < 0.001 ? c.mcnemar_p.toExponential(1) : c.mcnemar_p.toFixed(3)}
-                    {c.mcnemar_p >= 0.05 ? " (this run does not separate them)." : "."}
-                  </p>
-                ))}
+              {uncited.length > 0 && uncited.length < ranked.length && (
+                <p className="ds-note">
+                  {andList(uncited.map((m) => targetLabel(m.target)))} {uncited.length === 1 ? "does" : "do"} not cite pages: a right answer is enough to pass
+                  there, while the others must also cite the right page.
+                </p>
+              )}
+              <PairedTests pairs={report.comparisons.filter((c) => isEvaluated(c.a) && isEvaluated(c.b))} />
             </Card>
           </div>
 

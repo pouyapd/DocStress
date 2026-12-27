@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://pouyapd.github.io/DocStress/"><b>Try it in your browser</b></a> ·
   <a href="docs/docstress/README.md">Method</a> ·
+  <a href="docs/docstress/EXTERNAL_SYSTEMS.md">Results with a language model</a> ·
   <a href="docs/docstress/BENCHMARK.md">Benchmark</a> ·
   <a href="docs/docstress/DIAGNOSTIC_EVALUATION.md">Accuracy of DocStress</a> ·
   <a href="docs/docstress/SUITES.md">Test suites</a> ·
@@ -133,11 +134,40 @@ ready for any Python system, and two complete examples with a local language mod
 LangChain and LlamaIndex. The protocol is in the [Method](docs/docstress/README.md#http-protocol).
 DocStress clears the collection before every variant, so never point it at a production service.
 
+## What it found in two systems with a language model
+
+Two question answering programs that DocStress did not come with, one from a tutorial of LangChain and
+one from a tutorial of LlamaIndex, both answering with Llama 3.1 (8B). Six fictional suites (57
+facts, 676 tests per system). The protocol, the analysis and six predictions were public before
+the single run. Full results: [EXTERNAL_SYSTEMS.md](docs/docstress/EXTERNAL_SYSTEMS.md).
+
+| | LangChain example | LlamaIndex example |
+|---|---|---|
+| right answers, documents as written | 56 / 57 | 56 / 57 |
+| right answers, all tests | 617 / 676 (91.3%) | 620 / 676 (91.7%) |
+| flips: passed before the edit, failed after | 53 / 608 (8.7%) | 50 / 607 (8.2%) |
+| outdated edition present: passed | 21 / 57 | 35 / 57 |
+| page break next to the figure: flips | 7 / 65 | 15 / 65 |
+
+* **On the documents as written, both look almost perfect.** The edits show where they break.
+* **Outdated editions.** Both often give the old figure although the passage it comes from says
+  "superseded edition".
+* **Page breaks.** When a page break cuts a sentence before its figure, the LlamaIndex example can
+  finish it with a made-up one: 10 bar for 8 bar, 250 mL for 2 mL, 1200 mm for 1100 mm. In 6 tests its
+  figure was in none of the passages it had retrieved.
+* **DocStress was wrong too.** It failed 9 right answers that say "Three months" for 3 months, and it
+  does not accept an answer that names both editions, even with the right labels.
+* 113 of the 115 failures came back when their case files were run again. Five of the six
+  predictions held.
+
+This is not a comparison of LangChain with LlamaIndex: the two tutorials use other embedding models,
+passages and prompts.
+
 ## What the benchmark shows
 
-Six fictional suites (57 facts, 676 tests per system), two small deterministic systems: a
-simple baseline written for this benchmark (BM25, best sentence) and GroundedAI (hybrid
-retrieval, extractive answers, no language model). Full results: [BENCHMARK.md](docs/docstress/BENCHMARK.md).
+The same six suites on two small systems that always give the same answers: a simple baseline
+written for this benchmark (BM25, best sentence) and GroundedAI (hybrid retrieval, extractive
+answers, no language model). Full results: [BENCHMARK.md](docs/docstress/BENCHMARK.md).
 
 | | baseline | GroundedAI |
 |---|---|---|
@@ -178,10 +208,8 @@ This is not the benchmark above (pass rates of two systems) and not the software
 * **One kind of question.** Every question asks for one figure with a unit. Names, dates,
   procedures, yes/no and multi-fact questions are not checked.
 * **Small suites.** 57 facts; tests of one fact are correlated, so intervals are wide.
-* **No results with language models yet.** The built-in systems are deterministic. Two examples that
-  use a language model are in `examples/systems/`; the
-  [protocol of a study](evaluation/external-systems/PROTOCOL.md) with them is public, its results
-  are not there yet.
+* **Few systems.** Two tutorial programs with one small language model, and two small systems
+  without one. They are not representative of systems in use.
 * **Stale indexes are not tested.** Each variant is indexed from scratch; outdated information is
   tested with an old edition placed next to the current one.
 * **Planted bugs validate DocStress's checks**, not how many unknown bugs it finds.

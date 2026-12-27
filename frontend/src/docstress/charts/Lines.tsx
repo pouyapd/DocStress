@@ -19,18 +19,38 @@ interface Props {
   height?: number;
 }
 
+/** Length of one colour in a line that several series share. */
+const DASH = 10;
+
 export function LineChart({ xLabels, series, caption, yLabel = "Tests passed", height = 280 }: Props) {
   const [wrap, width] = useWidth<HTMLDivElement>(560);
   const { frame: tipFrame, show: showTip, hide: hideTip, node: tipNode } = useTip();
   const [hover, setHover] = useState<number | null>(null);
-  // Room on the right for the end labels ("● GroundedAI (legacy) 73%"), about 6.8 px per character.
-  const longest = Math.max(0, ...series.map((s) => targetLabel(s.target).length + 7));
-  const margin = { top: 16, right: Math.min(220, 18 + longest * 6.8), bottom: 34, left: 58 };
   const w = Math.max(280, width);
+  // Labels at the line ends ("● GroundedAI (legacy) 73%", about 6.8 px per character) where they
+  // leave most of the width to the lines, otherwise a legend above the plot.
+  const longest = Math.max(0, ...series.map((s) => targetLabel(s.target).length + 7));
+  const endLabels = 18 + longest * 6.8;
+  const direct = endLabels <= w / 3;
+  // Below the axis, only as many labels as fit side by side (about 6 px per character).
+  const widest = 12 + 6 * Math.max(0, ...xLabels.map((l) => l.length));
+  const margin = { top: 16, right: direct ? endLabels : Math.max(20, widest / 2), bottom: 34, left: 58 };
   const plotW = w - margin.left - margin.right;
+  const every = Math.max(1, Math.ceil((widest * (xLabels.length - 1)) / plotW));
   const plotH = height - margin.top - margin.bottom;
   const x = (i: number) => margin.left + (xLabels.length <= 1 ? plotW / 2 : (i / (xLabels.length - 1)) * plotW);
   const y = (v: number) => margin.top + (1 - v) * plotH;
+  const dot = (s: LineSeries, i: number) => {
+    const v = s.values[i];
+    return v && v.n ? y(v.rate ?? 0) : null;
+  };
+
+  /** Series with the same values lie on each other: how many share these points, and which one this is. */
+  function shared(s: LineSeries, ...steps: number[]) {
+    const row = (one: LineSeries) => steps.map((i) => Math.round(dot(one, i) ?? -1)).join();
+    const same = series.filter((other) => row(other) === row(s));
+    return { count: same.length, place: same.indexOf(s) };
+  }
 
   function pick(clientX: number, box: DOMRect) {
     const px = clientX - box.left - margin.left;
@@ -71,6 +91,7 @@ export function LineChart({ xLabels, series, caption, yLabel = "Tests passed", h
 
   return (
     <div className="ds-chart-frame" ref={tipFrame}>
+      {!direct && <Legend shape="line" items={series.map((s) => ({ label: targetLabel(s.target), color: targetColor(s.target) }))} />}
       <div ref={wrap}>
         <svg
           width={w}
@@ -96,50 +117,47 @@ export function LineChart({ xLabels, series, caption, yLabel = "Tests passed", h
               </text>
             </g>
           ))}
-          {xLabels.map((label, i) => (
-            <text key={i} x={x(i)} y={height - 12} className="ds-tick" textAnchor="middle">
-              {label}
-            </text>
-          ))}
+          {xLabels.map(
+            (label, i) =>
+              (xLabels.length - 1 - i) % every === 0 && (
+                <text key={i} x={x(i)} y={height - 12} className="ds-tick" textAnchor="middle">
+                  {label}
+                </text>
+              ),
+          )}
           <text x={10} y={margin.top + plotH / 2} className="ds-axis-title" transform={`rotate(-90 10 ${margin.top + plotH / 2})`} textAnchor="middle">
             {yLabel}
           </text>
           {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={margin.top} y2={margin.top + plotH} className="ds-crosshair" />}
-          {series.map((s) => {
-            const points = s.values.map((v, i) => (v && v.n ? `${x(i)},${y(v.rate ?? 0)}` : null));
-            const segments: string[][] = [[]];
-            for (const p of points) {
-              if (p) segments.at(-1)!.push(p);
-              else if (segments.at(-1)!.length) segments.push([]);
-            }
-            return (
-              <g key={s.target}>
-                {segments
-                  .filter((seg) => seg.length > 1)
-                  .map((seg, i) => (
-                    <polyline key={i} points={seg.join(" ")} fill="none" stroke={targetColor(s.target)} strokeWidth={2} strokeLinejoin="round" />
-                  ))}
-                {s.values.map((v, i) =>
-                  v && v.n ? (
-                    <circle
-                      key={i}
-                      cx={x(i)}
-                      cy={y(v.rate ?? 0)}
-                      r={hover === i ? 5 : 4}
-                      fill={targetColor(s.target)}
-                      stroke="var(--surface)"
-                      strokeWidth={2}
-                    />
-                  ) : null,
-                )}
-              </g>
-            );
-          })}
-          {ends.map((e) => (
-            <text key={e.target} x={margin.left + plotW + 10} y={e.y + 4} className="ds-end-label">
-              <tspan fill={targetColor(e.target)}>●</tspan> {targetLabel(e.target)} {e.text}
-            </text>
+          {/* So that no series hides another, a shared line alternates the colours and a shared point shows rings. */}
+          {series.map((s) => (
+            <g key={s.target} stroke={targetColor(s.target)} strokeWidth={2}>
+              {s.values.slice(1).map((_, i) => {
+                const [from, to] = [dot(s, i), dot(s, i + 1)];
+                if (from === null || to === null) return null;
+                const { count, place } = shared(s, i, i + 1);
+                const dashes = count > 1 ? { strokeDasharray: `${DASH} ${DASH * (count - 1)}`, strokeDashoffset: DASH * (count - place) } : {};
+                return <line key={i} x1={x(i)} y1={from} x2={x(i + 1)} y2={to} {...dashes} />;
+              })}
+            </g>
           ))}
+          {series.map((s) => (
+            <g key={s.target} fill={targetColor(s.target)} stroke="var(--surface)">
+              {s.values.map((_, i) => {
+                const cy = dot(s, i);
+                if (cy === null) return null;
+                const { count, place } = shared(s, i);
+                const radius = (hover === i ? 5 : 4) + 3 * (count - 1 - place);
+                return <circle key={i} cx={x(i)} cy={cy} r={radius} strokeWidth={place > 0 ? 1 : 2} />;
+              })}
+            </g>
+          ))}
+          {direct &&
+            ends.map((e) => (
+              <text key={e.target} x={margin.left + plotW + 10} y={e.y + 4} className="ds-end-label">
+                <tspan fill={targetColor(e.target)}>●</tspan> {targetLabel(e.target)} {e.text}
+              </text>
+            ))}
         </svg>
       </div>
       <ChartTable
