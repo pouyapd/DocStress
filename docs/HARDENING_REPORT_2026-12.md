@@ -14,7 +14,7 @@ answer-quality gate in CI. It did not make answers good on unseen regulatory tex
 held-out MDR test the default pipeline answered 14 of 33 answerable questions correctly and
 refused 14 of them. Every quote was verbatim and on the right page, and all 4 unanswerable
 questions were refused. GroundedAI is therefore not production-ready for confidential or
-regulated use ([RELEASE_READINESS.md](RELEASE_READINESS.md)).
+regulated use ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)).
 
 ## The eight concerns
 
@@ -111,7 +111,7 @@ setting was changed afterwards.
 
 1. Owner review; push the branch and open a pull request; CI including the new gate.
 2. Deploy with a database copy first; migrations 0003 and 0004 run at start
-   ([RELEASE_READINESS.md](RELEASE_READINESS.md#deploying-this-branch-to-the-live-service-owner-decision)).
+   ([DEPLOYMENT.md](DEPLOYMENT.md)).
 3. A semantic relevance signal (for example the bge-small similarity between question and
    passage, or the browser's NLI model on the server), developed on new development questions,
    then a new held-out test split with a second annotator.

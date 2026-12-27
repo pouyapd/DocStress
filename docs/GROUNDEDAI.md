@@ -462,8 +462,7 @@ experiments/          research code (fine-tuning, claim verifier, ONNX); not use
 docs/                 architecture, API, evaluation, security, privacy, deployment, testing
 ```
 
-More: [CHANGELOG.md](../CHANGELOG.md) · [docs/RELEASE_READINESS.md](RELEASE_READINESS.md) ·
-[docs/API.md](API.md) · [docs/MODELS.md](MODELS.md)
+More: [CHANGELOG.md](../CHANGELOG.md) · [docs/API.md](API.md) · [docs/MODELS.md](MODELS.md)
 
 ## Contributing and licence
 

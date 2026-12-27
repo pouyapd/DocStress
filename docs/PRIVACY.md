@@ -119,4 +119,4 @@ repository provides today:
   processed;
 * an external security review.
 
-[RELEASE_READINESS.md](RELEASE_READINESS.md) lists these together with the other open items.
+[KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) lists the other open points.

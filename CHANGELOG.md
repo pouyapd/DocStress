@@ -7,6 +7,9 @@
   now, and only a real problem fails the command.
 - **Changed:** the README shows the corrected results of the LlamaIndex example beside those of the
   run. Tests compare the results in the README with the saved ones.
+- **Docs:** removed `docs/RELEASE_READINESS.md`, the assessment of a former GroundedAI development
+  branch. Its results are in the hardening and evidence-quality reports, its open points in
+  `docs/KNOWN_LIMITATIONS.md` and `docs/PRIVACY.md`.
 
 ## DocStress 0.2.0 (2026-12-27)
 

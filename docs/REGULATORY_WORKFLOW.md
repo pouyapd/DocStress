@@ -116,4 +116,4 @@ not in the benchmark yet. Details:
 Technical documentation, clinical data and other non-public files belong only on a local
 installation on your own machine, with the default generator and embedder. A shared deployment
 does not yet have what confidential work needs; see [PRIVACY.md](PRIVACY.md) and
-[RELEASE_READINESS.md](RELEASE_READINESS.md).
+[KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
