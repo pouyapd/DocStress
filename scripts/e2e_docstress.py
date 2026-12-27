@@ -15,14 +15,15 @@ Without ``--url`` or ``--local`` it serves ``frontend/dist-docstress-browser`` u
 ``--local`` starts ``docstress ui`` on a free port with ``frontend/dist-docstress``
 (``npm run build:docstress``), so the same journey runs against the local server.
 
-The journey: loading and every page; the suite catalogue and the contents of every suite
-(values in their written form); the AI system URL form (a URL with credentials is refused
-before any request); a complete run on a generated suite, with its clock; stopping a run;
-switching runs; reload restore; failure filters, search and the matrix;
-replay and shrink of a failure; report export (JSON, CSV, print) and import (valid,
-duplicate, invalid); analytics measures, target filter, heatmap tooltips and links;
+The journey: loading and every page, at ten window widths; the systems recorded with a language
+model; the suite catalogue and the contents of every suite (values in their written form); the AI
+system URL form (a URL with credentials is refused before any request); a complete run on a
+generated suite, with its clock; stopping a run; switching runs; reload restore; failure filters,
+search and the matrix; replay and shrink of a failure; report export (JSON, CSV, print) and import
+(valid, duplicate, invalid); analytics measures, target filter, heatmap tooltips and links;
 both themes; the phone layout of every page; in the browser demo, a run without the Pyodide
-CDN (a clear error, then "Try again" once it is back). It also records every network request: the
+CDN (a clear error, then "Try again" once it is back); of a deployed demo, the picture of its link
+preview. It also records every network request: the
 page may load its own files and, for the in-browser runtime, the Pyodide files from
 cdn.jsdelivr.net; nothing else, and nothing is sent with a method other than GET.
 
@@ -51,7 +52,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +87,9 @@ RUN_TIMEOUT_MS = 420_000
 STEP_TIMEOUT_MS = 30_000
 DESKTOP = {"width": 1440, "height": 900}
 PHONE = {"width": 390, "height": 844}
+# The layout changes at several widths between these two; no page may scroll sideways at any.
+WIDTHS = (1280, 1180, 1024, 961, 900, 768, 641, 600, 480, 340)
+RECORDED = ("LangChain example", "LlamaIndex example")
 
 
 class Checks:
@@ -291,6 +295,22 @@ def _no_overflow(page: Any) -> tuple[bool, str]:
     return widths[0] <= widths[1] + 1, f"page {widths[0]} px, window {widths[1]} px"
 
 
+def _too_wide(page: Any, base: str, routes: Iterable[str]) -> list[str]:
+    """The pages that scroll sideways, with the window width."""
+    size, found = page.viewport_size, []
+    for route in routes:
+        page.set_viewport_size(size)
+        _go(page, base, route)
+        for width in WIDTHS:
+            page.set_viewport_size({"width": width, "height": size["height"]})
+            page.wait_for_timeout(80)
+            fits, detail = _no_overflow(page)
+            if not fits:
+                found.append(f"{route}: {detail}")
+    page.set_viewport_size(size)
+    return found
+
+
 def _suite_contents(page: Any, base: str) -> tuple[int, list[str]]:
     """Open the contents of every suite. Returns how many values the documents show, and the
     problems: a value not written as in the facts table, or a page wider than the screen."""
@@ -320,6 +340,14 @@ def _single_test(report: dict[str, Any]) -> dict[str, Any]:
         "results": [row],
         "comparisons": [],
     }
+
+
+def _preview_picture(page: Any) -> tuple[bool, str]:
+    """The picture that chat programs and social networks show next to a link (og:image)."""
+    url = page.locator("meta[property='og:image']").get_attribute("content")
+    response = page.request.get(url)
+    kind = response.headers.get("content-type")
+    return response.ok and kind == "image/png", f"{url}: {response.status}, {kind}"
 
 
 def _wrong_counts(page: Any, base: str) -> list[str]:
@@ -394,6 +422,31 @@ def journey(
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Analytics").click()
     page.wait_for_url(re.compile(r"#/analytics"))
     checks.check("the sidebar navigates", _h1(page) == "Analytics")
+
+    # ------------------------------------------------------------ recorded systems
+    _go(page, base, "systems")
+    group = page.get_by_role("region", name="Other systems in the shown run")
+    names = group.get_by_role("article").get_by_role("heading").all_inner_texts()
+    checks.check("the recorded systems are listed", names == list(RECORDED), ", ".join(names))
+    _go(page, base, f"failures?target={urllib.parse.quote(RECORDED[0])}")
+    page.locator("main tbody a").first.click()
+    page.wait_for_url(re.compile(r"#/failures/sample-"))
+    recorded = page.url.split("#/")[1]
+    replay = page.get_by_role("button", name="Replay", exact=True)
+    text = _main(page)
+    checks.check(
+        "a failure of a recorded system opens, and the browser demo offers no replay of it",
+        RECORDED[0] in text
+        and replay.count() == (0 if mode == "browser" else 1)
+        and ("Start it at http://127.0.0.1:" in text) == (mode == "browser"),
+        _h1(page),
+    )
+    too_wide = _too_wide(page, base, (*PAGES, recorded))
+    checks.check(
+        f"no page scrolls sideways at {len(WIDTHS)} window widths",
+        not too_wide,
+        ", ".join(too_wide[:6]) or f"{WIDTHS[-1]} to {WIDTHS[0]} px",
+    )
 
     # ------------------------------------------------------------ suites
     _go(page, base, "suites")
@@ -866,6 +919,8 @@ def main() -> int:
                 except Exception:
                     print("Page text at the error:\n" + page.inner_text("body")[:2000])
                     raise
+                if args.url:
+                    checks.check("a link has a preview picture", *_preview_picture(page))
                 mobile = browser.new_context(
                     viewport=PHONE, is_mobile=True, has_touch=True, device_scale_factor=2
                 )

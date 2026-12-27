@@ -36,5 +36,6 @@ One fact is about a dozen tests. Without a graphics card, a question takes rough
 the 8-billion-parameter model; `--model` accepts any other model of your Ollama. Several systems
 can be compared in one run: repeat `--system`.
 
-The two examples show what a tutorial gives you, not what the libraries can do. How they were
-used in a study: [protocol](../../evaluation/external-systems/PROTOCOL.md).
+The two examples show what a tutorial gives you, not what the libraries can do. What DocStress found
+in them: [results of the study](../../docs/docstress/EXTERNAL_SYSTEMS.md) and its
+[protocol](../../evaluation/external-systems/PROTOCOL.md).

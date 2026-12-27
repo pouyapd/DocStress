@@ -1,7 +1,7 @@
 import { FileX2, FlaskConical, HardDrive, Monitor, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { RunRequest, SuiteInfo } from "../backend";
+import type { Info, RunRequest, SuiteInfo, TargetInfo } from "../backend";
 import { href } from "../state/router";
 import type { RunEntry } from "../state/workspace";
 import type { Report } from "../types";
@@ -15,11 +15,24 @@ export const QUICK_RUN: RunRequest = {
   facts: ["service_interval", "max_ambient", "weight"],
 };
 
+/** The targets that can run here: Python in the browser cannot call an HTTP system, and a target may not be installed. */
+export function usableTargets(catalog: Info | null | undefined, mode: string): TargetInfo[] {
+  return (catalog?.targets ?? []).filter((t) => t.installed !== false && (t.name !== "http" || mode === "local"));
+}
+
+/** These targets without the ones that cannot run here. */
+export function onlyUsable(targets: string[], catalog: Info | null | undefined, mode: string): string[] {
+  if (!catalog) return targets;
+  const names = new Set(usableTargets(catalog, mode).map((t) => t.name));
+  return targets.filter((t) => names.has(t));
+}
+
 /** The quick run for a suite: page breaks and stale editions on three of its facts. */
-export function quickRunFor(suite: SuiteInfo | undefined): RunRequest {
-  if (!suite || suite.id === QUICK_RUN.suite) return QUICK_RUN;
+export function quickRunFor(suite: SuiteInfo | undefined, catalog: Info | null | undefined, mode: string): RunRequest {
+  const quick = { ...QUICK_RUN, targets: onlyUsable(QUICK_RUN.targets, catalog, mode) };
+  if (!suite || suite.id === QUICK_RUN.suite) return quick;
   const asked = [...new Set(suite.source.questions.map((q) => q.fact))];
-  return { ...QUICK_RUN, suite: suite.id, facts: asked.slice(0, 3) };
+  return { ...quick, suite: suite.id, facts: asked.slice(0, 3) };
 }
 
 /** Runs that ran the same tests (same suite, same variants), so their rates can be compared. */
@@ -55,7 +68,10 @@ export function plannedTests(suite: SuiteInfo | undefined, request: RunRequest):
 export function SourceBadge({ run }: { run: RunEntry }) {
   if (run.source === "sample")
     return (
-      <Badge tone="accent" title="Computed with the DocStress engine when this page was built; run it yourself to check">
+      <Badge
+        tone="accent"
+        title="The built-in targets ran when this page was built; run them yourself to check. Systems with a language model were recorded once, in a study."
+      >
         <Sparkles size={12} aria-hidden="true" /> Sample run · precomputed
       </Badge>
     );

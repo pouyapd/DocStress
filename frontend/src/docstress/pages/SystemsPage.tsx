@@ -1,12 +1,12 @@
 import { CheckCircle2, CircleAlert, Cpu, Globe, ShieldCheck } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 
-import { checkTargetUrl, type HttpCheckResult, type TargetInfo } from "../backend";
+import { checkTargetUrl, type HttpCheckResult, type Info, type TargetInfo } from "../backend";
 import { count, pct } from "../format";
 import { STAGE_NAME, targetColor, targetLabel } from "../labels";
 import { targetMetrics } from "../metrics";
 import { useWorkspace } from "../state/workspace";
-import { STAGES } from "../types";
+import { STAGES, type Report } from "../types";
 import { Badge, Button, Card, EmptyState, ScrollX, SkeletonCards } from "../ui/ui";
 import { PageHeader } from "./shared";
 
@@ -17,8 +17,43 @@ const GROUPS: { kind: TargetInfo["kind"][]; title: string; lead: string }[] = [
 ];
 
 const WHERE: Record<string, string> = { cli: "command line", local: "local app", browser: "this browser" };
+const NOT_INSTALLED = (
+  <>
+    not installed here: <code>pip install -e "backend[grounded]"</code>
+  </>
+);
+const REPOSITORY = "https://github.com/pouyapd/DocStress/blob/main";
+const EXAMPLES_URL = `${REPOSITORY}/examples/systems/README.md`;
+const STUDY_URL = `${REPOSITORY}/docs/docstress/EXTERNAL_SYSTEMS.md`;
 
-function TargetCard({ target }: { target: TargetInfo }) {
+/** What a card needs to know about a target. */
+type CardTarget = Pick<TargetInfo, "name" | "label" | "kind" | "detail" | "stages"> & { where: ReactNode };
+
+/** The systems in a report that DocStress does not come with: they were tested over HTTP. */
+function externalTargets(report: Report, catalog: Info): CardTarget[] {
+  const known = new Set(catalog.targets.map((t) => t.name));
+  return Object.entries(report.targets)
+    .filter(([name]) => !known.has(name))
+    .map(([name, { describe }]) => {
+      const { exposed } = targetMetrics(report, name);
+      return {
+        name,
+        label: targetLabel(name),
+        kind: "external",
+        detail: String(describe.detail ?? `Tested over HTTP at ${String(describe.url)}.`),
+        stages: STAGES.filter((s) => exposed[s]),
+        where: describe.recorded ? (
+          <>
+            recorded on <span className="ds-nowrap">{String(describe.recorded)}</span>
+          </>
+        ) : (
+          "from its own server"
+        ),
+      };
+    });
+}
+
+function TargetCard({ target }: { target: CardTarget }) {
   const ws = useWorkspace();
   const report = ws.activeRun?.report;
   const m = report?.targets[target.name] ? targetMetrics(report, target.name) : null;
@@ -30,7 +65,7 @@ function TargetCard({ target }: { target: TargetInfo }) {
         </span>
         <div>
           <h3>{target.label}</h3>
-          <code className="ds-muted">{target.name}</code>
+          {target.label !== target.name && <code className="ds-muted">{target.name}</code>}
         </div>
         <Badge tone="outline">{target.kind}</Badge>
       </header>
@@ -47,14 +82,40 @@ function TargetCard({ target }: { target: TargetInfo }) {
         </span>
       </div>
       <div className="ds-kv">
-        <span>Runs in</span>
-        <span>{target.runs_in.map((r) => WHERE[r]).join(", ")}</span>
+        <span>{target.kind === "external" ? "Answers" : "Runs in"}</span>
+        <span>{target.where}</span>
       </div>
       <div className="ds-kv">
         <span>In the shown run</span>
-        <span>{m ? `${pct(m.pass.rate)} of ${count(m.tests, "test")} passed · ${count(m.regressions, "flip")}` : "not in this run"}</span>
+        <span>
+          {m ? (
+            <>
+              {pct(m.pass.rate)} of {count(m.tests, "test")} passed · <span className="ds-nowrap">{count(m.regressions, "flip")}</span>
+            </>
+          ) : (
+            "not in this run"
+          )}
+        </span>
       </div>
     </Card>
+  );
+}
+
+function TargetGroup({ title, lead, targets }: { title: string; lead: ReactNode; targets: CardTarget[] }) {
+  const id = useId();
+  if (!targets.length) return null;
+  return (
+    <section className="ds-section" aria-labelledby={id}>
+      <h2 id={id} className="ds-section-title">
+        {title}
+      </h2>
+      <p className="ds-muted ds-mb-2">{lead}</p>
+      <div className="ds-grid ds-grid-3">
+        {targets.map((t) => (
+          <TargetCard key={t.name} target={t} />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -62,6 +123,18 @@ export function SystemsPage() {
   const ws = useWorkspace();
   const { catalog, catalogState } = ws;
   const http = catalog?.targets.find((t) => t.name === "http");
+  const report = ws.activeRun?.report;
+  const recorded = Object.values(report?.targets ?? {}).some(({ describe }) => describe.recorded);
+  const [systems, ...rest] = GROUPS.map((group) => (
+    <TargetGroup
+      key={group.title}
+      title={group.title}
+      lead={group.lead}
+      targets={(catalog?.targets ?? [])
+        .filter((t) => group.kind.includes(t.kind))
+        .map((t) => ({ ...t, where: t.installed === false ? NOT_INSTALLED : t.runs_in.map((r) => WHERE[r]).join(", ") }))}
+    />
+  ));
 
   return (
     <>
@@ -70,24 +143,31 @@ export function SystemsPage() {
         lead="The targets DocStress can test. Each gets a fresh, empty instance for every edited variant, so no index is reused between tests."
       />
       {catalogState === "loading" && <SkeletonCards count={3} />}
-      {catalog &&
-        GROUPS.map((group) => {
-          const targets = catalog.targets.filter((t) => group.kind.includes(t.kind));
-          if (!targets.length) return null;
-          return (
-            <section key={group.title} className="ds-section" aria-labelledby={`grp-${group.title}`}>
-              <h2 id={`grp-${group.title}`} className="ds-section-title">
-                {group.title}
-              </h2>
-              <p className="ds-muted ds-mb-2">{group.lead}</p>
-              <div className="ds-grid ds-grid-3">
-                {targets.map((t) => (
-                  <TargetCard key={t.name} target={t} />
-                ))}
-              </div>
-            </section>
-          );
-        })}
+      {systems}
+      <TargetGroup
+        title="Other systems in the shown run"
+        lead={
+          <>
+            They ran outside DocStress and answered over HTTP.{" "}
+            {recorded && (
+              <>
+                What DocStress found in the recorded ones:{" "}
+                <a className="ds-link" href={STUDY_URL} target="_blank" rel="noreferrer">
+                  results of the study
+                </a>
+                .{" "}
+              </>
+            )}
+            Two examples to start yourself, with a local language model:{" "}
+            <a className="ds-link" href={EXAMPLES_URL} target="_blank" rel="noreferrer">
+              examples/systems
+            </a>
+            .
+          </>
+        }
+        targets={catalog && report ? externalTargets(report, catalog) : []}
+      />
+      {rest}
       <section className="ds-section" aria-labelledby="grp-http">
         <h2 id="grp-http" className="ds-section-title">
           External system over HTTP

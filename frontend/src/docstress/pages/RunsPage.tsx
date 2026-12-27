@@ -9,7 +9,7 @@ import { href, navigate } from "../state/router";
 import { MAX_SAVED_RUNS } from "../state/storage";
 import { useWorkspace, type RunEntry } from "../state/workspace";
 import { Badge, Button, Card, EmptyState, IconButton, ScrollX, useNow } from "../ui/ui";
-import { PageHeader, SourceBadge, formatDuration, formatWhen, plannedTests, plannedVariants, quickRunFor } from "./shared";
+import { PageHeader, SourceBadge, formatDuration, formatWhen, onlyUsable, plannedTests, plannedVariants, quickRunFor, usableTargets } from "./shared";
 
 const DEFAULT_TARGETS = ["grounded", "naive", "reference"];
 
@@ -19,12 +19,13 @@ export function RunsPage() {
   const suite = catalog?.suites.find((s) => s.id === ws.suiteId) ?? catalog?.suites[0];
   // Start from the run in progress (or just finished) of this suite, so the form shows what is running.
   const current = execution.request?.suite === suite?.id ? execution.request : null;
-  const [targets, setTargets] = useState<string[]>(() => current?.targets ?? DEFAULT_TARGETS);
+  const [chosen, setTargets] = useState<string[]>(() => current?.targets ?? DEFAULT_TARGETS);
   const [families, setFamilies] = useState<string[]>(() => current?.families ?? [...EDIT_FAMILIES]);
   const [facts, setFacts] = useState<string[]>(() => current?.facts ?? []);
   const busy = execution.status === "running" || execution.status === "starting";
 
-  const usable = (catalog?.targets ?? []).filter((t) => t.name !== "http" || mode === "local");
+  const usable = usableTargets(catalog, mode);
+  const targets = onlyUsable(chosen, catalog, mode);
   const httpUrl = ws.httpUrl;
   const request: RunRequest = {
     suite: suite?.id ?? "arden_hx200",
@@ -46,7 +47,7 @@ export function RunsPage() {
   }
 
   function applyQuick() {
-    const quick = quickRunFor(suite);
+    const quick = quickRunFor(suite, catalog, mode);
     setTargets(quick.targets);
     setFamilies(quick.families ?? []);
     setFacts(quick.facts ?? []);

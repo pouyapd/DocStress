@@ -6,7 +6,7 @@ import { App } from "../App";
 import type { Backend } from "../backend";
 import { navigate } from "../state/router";
 import type { Report } from "../types";
-import { suiteInfo } from "./catalog";
+import { defaultTargets, suiteInfo } from "./catalog";
 import fixture from "./fixture-report.json";
 
 const report = fixture as unknown as Report;
@@ -28,7 +28,7 @@ it("starts at zero on a page that was idle, and again for the next run", async (
   const backend: Backend = {
     kind: "local",
     label: "Test runner",
-    info: async () => ({ version: "test", families: [], targets: [], suites: [suiteInfo(report)] }),
+    info: async () => ({ version: "test", families: [], targets: defaultTargets, suites: [suiteInfo(report)] }),
     run: async (_request, progress) => {
       progress({ done: 3, total: 9, last: "original", tally: {} }); // before the clock's first tick
       await new Promise<void>((resolve) => (finish = resolve));

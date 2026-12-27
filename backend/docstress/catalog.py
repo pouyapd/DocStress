@@ -4,6 +4,7 @@ the in-browser demo can use it too)."""
 from __future__ import annotations
 
 from collections import Counter
+from importlib.util import find_spec
 from typing import Any
 
 from docstress import __version__
@@ -147,12 +148,22 @@ def _suite_info(suite: Suite) -> dict[str, Any]:
     }
 
 
+def _installed(name: str) -> bool:
+    """GroundedAI's packages are an extra of DocStress; one of them stands for all."""
+    return name != "grounded" or find_spec("pydantic_settings") is not None
+
+
 def info() -> dict[str, Any]:
     return {
         "version": __version__,
         "families": list(FAMILIES),
         "targets": [
-            {"name": name, "description": UI_TARGETS.get(name, ""), **TARGET_INFO[name]}
+            {
+                "name": name,
+                "description": UI_TARGETS.get(name, ""),
+                **TARGET_INFO[name],
+                "installed": _installed(name),
+            }
             for name in TARGET_INFO
         ],
         "suites": [_suite_info(load_suite(p)) for p in sorted(BUILTIN_SUITES.glob("*.json"))],

@@ -86,4 +86,7 @@ system is right in use; it shows how a system reacts to a change with a known ef
 * **An independent check of its diagnosis.** It was
   [measured](DIAGNOSTIC_EVALUATION.md) on defects injected by its own author, not on the natural
   faults of other people's pipelines.
+* **A comparison with other ways to judge.** On 1,352 answers of a language model, its answer check
+  was compared with a [second set of rules](EXTERNAL_SYSTEMS.md#was-docstress-right-about-the-answers)
+  by the same author, not with a language-model judge and not with people.
 * **Users.** Nobody outside this project has reported using it yet.

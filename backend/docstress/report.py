@@ -7,6 +7,7 @@ variant, same question) with an exact McNemar test on the discordant pairs.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from itertools import combinations
 from typing import Any
 
 from docstress import __version__
@@ -57,6 +58,26 @@ def _summary(results: list[Outcome]) -> dict[str, Any]:
     }
 
 
+def compare_targets(passed: dict[str, dict[tuple[str, str], bool]]) -> list[dict[str, Any]]:
+    """Every pair of targets on the tests both ran; a test is a (variant, question)."""
+    comparisons = []
+    for a, b in combinations(passed, 2):
+        shared = set(passed[a]) & set(passed[b])
+        only_a = sum(passed[a][test] and not passed[b][test] for test in shared)
+        only_b = sum(passed[b][test] and not passed[a][test] for test in shared)
+        comparisons.append(
+            {
+                "a": a,
+                "b": b,
+                "paired_tests": len(shared),
+                "only_a_passed": only_a,
+                "only_b_passed": only_b,
+                "mcnemar_p": mcnemar_exact(only_a, only_b),
+            }
+        )
+    return comparisons
+
+
 def build_report(run: RunResult) -> dict[str, Any]:
     by_target: dict[str, list[Outcome]] = defaultdict(list)
     for result in run.results:
@@ -75,26 +96,6 @@ def build_report(run: RunResult) -> dict[str, Any]:
             "by_family": {family: _summary(rs) for family, rs in families.items()},
             "by_setting": {key: _summary(rs) for key, rs in settings.items()},
         }
-
-    comparisons = []
-    names = list(by_target)
-    for i, a in enumerate(names):
-        for b in names[i + 1 :]:
-            outcome_a = {(r.variant.id, r.question.id): r.diagnosis.passed for r in by_target[a]}
-            outcome_b = {(r.variant.id, r.question.id): r.diagnosis.passed for r in by_target[b]}
-            shared = sorted(set(outcome_a) & set(outcome_b))
-            only_a = sum(outcome_a[k] and not outcome_b[k] for k in shared)
-            only_b = sum(outcome_b[k] and not outcome_a[k] for k in shared)
-            comparisons.append(
-                {
-                    "a": a,
-                    "b": b,
-                    "paired_tests": len(shared),
-                    "only_a_passed": only_a,
-                    "only_b_passed": only_b,
-                    "mcnemar_p": mcnemar_exact(only_a, only_b),
-                }
-            )
 
     return {
         "format": REPORT_FORMAT,
@@ -120,7 +121,12 @@ def build_report(run: RunResult) -> dict[str, Any]:
             or variant in {r.variant.id for r in run.results if not r.diagnosis.passed}
         },
         "targets": targets,
-        "comparisons": comparisons,
+        "comparisons": compare_targets(
+            {
+                name: {(r.variant.id, r.question.id): r.diagnosis.passed for r in results}
+                for name, results in by_target.items()
+            }
+        ),
         "results": [
             {
                 "key": r.key,

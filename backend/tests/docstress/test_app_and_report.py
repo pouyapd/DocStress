@@ -145,6 +145,19 @@ def test_catalog_describes_suites_and_targets() -> None:
     assert (weight["value"], weight["alternative"]) == ("86 kg", "92 kg")
 
 
+@pytest.mark.parametrize("installed", [True, False])
+def test_the_catalog_says_whether_a_target_can_run_here(
+    installed: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # GroundedAI's packages are an extra, so the interface must not offer it without them.
+    from docstress import catalog
+
+    monkeypatch.setattr(catalog, "find_spec", lambda name: object() if installed else None)
+    targets = {t["name"]: t["installed"] for t in catalog.info()["targets"]}
+    assert targets.pop("grounded") is installed
+    assert set(targets.values()) == {True}
+
+
 def test_printed_counts_agree_in_number() -> None:
     def summary(n: int) -> str:
         overall = {

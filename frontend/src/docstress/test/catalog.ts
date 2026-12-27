@@ -1,5 +1,22 @@
-import type { SuiteInfo, SuiteSource } from "../backend";
+import type { SuiteInfo, SuiteSource, TargetInfo } from "../backend";
 import type { Report } from "../types";
+
+const builtIn = (name: string, label: string, kind: TargetInfo["kind"]): TargetInfo => ({
+  name,
+  label,
+  description: "",
+  kind,
+  stages: ["extraction", "retrieval", "answer", "citation"],
+  runs_in: ["cli", "local", "browser"],
+  detail: "",
+});
+
+/** The catalog entries of the targets that a run uses by default. */
+export const defaultTargets = [
+  builtIn("grounded", "GroundedAI (legacy)", "system"),
+  builtIn("naive", "Naive baseline", "baseline"),
+  builtIn("reference", "Reference control", "control"),
+];
 
 /** The catalog entry the backend writes for a suite, rebuilt from a report's copy of the suite. */
 export function suiteInfo(report: Report): SuiteInfo {

@@ -163,7 +163,11 @@ failure after a page break inside the service-interval sentence shrinks from 3 d
 
 ## Current results
 
-All six suites against the naive baseline and the frozen GroundedAI system (676 tests each):
+**Two systems with a language model** (tutorials of LangChain and LlamaIndex, Llama 3.1 8B): 56 of
+57 questions right on the documents as written, and 53 and 50 failures that appear only after an
+edit. Method, tables and DocStress's own errors: [EXTERNAL_SYSTEMS.md](EXTERNAL_SYSTEMS.md).
+
+**The two built-in systems.** All six suites against the naive baseline and the frozen GroundedAI system (676 tests each):
 
 | | naive | grounded |
 |---|---|---|
@@ -228,8 +232,9 @@ naive -> grounded: 134 tests in both reports
   ...
 ```
 
-The answers of a language model can differ between two runs of the same version. Run it twice and
-`compare` the reports to see by how much, then choose `--max-new-failures`.
+The answers of a language model can differ between two runs of the same version. In
+[one study](EXTERNAL_SYSTEMS.md#do-failures-come-back), 2 of 115 failures did not come back. Run your
+system twice and `compare` the reports to see by how much, then choose `--max-new-failures`.
 
 ## Interface
 
@@ -261,13 +266,15 @@ report as the command line. Cases made in the browser replay byte-identically wi
 
 Every number on screen comes from a report: the precomputed sample run of the suite shown
 (labelled "Sample run · precomputed"), a run you started, or a `report.json` you opened. The
-built-in suites are synthetic and are labelled so.
+sample runs hold the built-in systems and, next to them, the recorded runs of the two systems with a
+language model from [the study](EXTERNAL_SYSTEMS.md). The built-in suites are synthetic and are
+labelled so.
 
 | Section | What it does |
 |---|---|
 | Overview | Pass, robustness, failure rate, flips and per-stage success for one target, with 95% Wilson intervals; recent runs; best and weakest target; failures per stage and per edit family; a three-step start guide with a one-click quick run |
 | Test Suites | Every suite, its documents, facts, questions and the number of variants per edit family; run one from there |
-| AI Systems | The built-in targets (systems under test, controls, planted bugs) with the stages each exposes; in the local app, the URL of your HTTP system with a connection check |
+| AI Systems | The built-in targets (systems under test, controls, planted bugs) with the stages each exposes; the other systems of the run shown; in the local app, the URL of your HTTP system with a connection check |
 | Test Runs | Choose targets, edit families and facts; the plan shows the number of tests before you start. Progress is counted per variant as the engine finishes it; a run can be stopped. Finished runs are kept in this browser (IndexedDB) |
 | Failure Explorer | Every failure with search, filters (run, target, edit, stage, severity, flips only), sorting and pages, or a fact × edit matrix. A failure shows expected and actual, the stage where it starts, the source passage before and after the edit, the extracted page text, the retrieved passages and the citations. Download the case, replay it, or shrink it |
 | Analytics | Heatmap of edit family × stage (click a cell to see its failures), failures per stage per target, pass rate per edit family with intervals, and pass rate as an edit grows |
@@ -342,9 +349,9 @@ to add one: [SUITES.md](SUITES.md).
   new vocabulary as well as from the new structure.
 * **Single-figure facts in English.** Answers are checked for one value with a unit. Facts
   without a number (names, procedures, yes/no) are not supported.
-* **The built-in systems do not use language models.** An LLM-based pipeline is tested over HTTP.
-  Two examples are in `examples/systems/`; there are no published results for them yet
-  ([protocol of the study](../../evaluation/external-systems/PROTOCOL.md)).
+* **Few systems.** The built-in ones do not use a language model. Two tutorial programs with a small
+  one were tested over HTTP ([EXTERNAL_SYSTEMS.md](EXTERNAL_SYSTEMS.md)). Neither pair is
+  representative of systems in use.
 * **Planted bugs validate the checks, not discovery power.** The diagnostic evaluation
   ([DIAGNOSTIC_EVALUATION.md](DIAGNOSTIC_EVALUATION.md)) measures precision, recall and stage
   attribution on systems with injected defects; it too covers only the defect kinds DocStress
