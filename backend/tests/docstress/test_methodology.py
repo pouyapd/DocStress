@@ -254,11 +254,27 @@ def test_two_facts_that_can_read_as_the_same_value_are_refused() -> None:
         Suite.from_dict(data)
 
 
-def test_long_labels_and_figures_in_filler_are_refused() -> None:
-    data = _arden()
-    data["facts"][0]["label"] = "A label far too long to leave a gap before the value"
-    with pytest.raises(SuiteError, match="longer than"):
-        Suite.from_dict(data)
+def test_a_label_leaves_a_gap_before_the_value_in_a_table() -> None:
+    """The names of facts, which an edit moves into a table, and the labels of table rows."""
+    document, block = next(
+        (d, b)
+        for d, document in enumerate(_arden()["documents"])
+        for b, block in enumerate(document["blocks"])
+        if block["kind"] == "table"
+    )
+    for length in (38, 39):
+        name, row = _arden(), _arden()
+        name["facts"][0]["label"] = "x" * length
+        row["documents"][document]["blocks"][block]["rows"][0][0] = "x" * length
+        for data, what in ((name, "Fact"), (row, "Table")):
+            if length == 38:
+                assert Suite.from_dict(data)
+            else:
+                with pytest.raises(SuiteError, match=f"^{what} label .* longer than 38 characters"):
+                    Suite.from_dict(data)
+
+
+def test_figures_in_filler_are_refused() -> None:
     data = _arden()
     data["filler"] = ["Check the unit every 3 months."]
     with pytest.raises(SuiteError, match="figures"):

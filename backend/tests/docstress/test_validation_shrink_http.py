@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
+from docstress import cli
 from docstress.case import make_case, replay
 from docstress.edits import ORIGINAL, generate_variants, prepare
 from docstress.model import builtin_suite
@@ -15,6 +18,7 @@ from docstress.serve import make_server
 from docstress.shrink import shrink
 from docstress.targets.planted import PREDICTIONS
 from docstress.validate import PlantCheck, format_checks, validate
+from tests.docstress.test_shrink import SHELF
 
 SUITE = builtin_suite("arden_hx200")
 
@@ -72,6 +76,40 @@ def test_the_self_check_names_the_tests_that_do_not_fit() -> None:
         "    misattributed: moved -> answer",
         "    false alarm: not planted",
     ]
+
+
+def test_a_bug_that_cannot_show_in_a_suite_is_not_tested_and_not_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The only fact of this suite is in a table on the first page of a short document: its
+    statement never runs over a page break, and page 1 is always the right one to cite."""
+    data = json.loads(json.dumps(SHELF.to_dict()))
+    data["documents"][0]["blocks"][1] = {"kind": "table", "rows": [["Load", "{fact:load}"]]}
+    path = tmp_path / "table.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    def result_of_the_command() -> tuple[int, dict[str, str]]:
+        status = cli.main(["validate", "--suite", str(path)])
+        lines = [line.split() for line in capsys.readouterr().out.splitlines()[1:]]
+        return status, {words[0]: " ".join(words[5:]) for words in lines}
+
+    not_tested = "not tested (this bug cannot show in this suite)"
+    assert result_of_the_command() == (
+        0,
+        {
+            "planted-extraction": "ok",
+            "planted-retrieval": not_tested,
+            "planted-stale": "ok",
+            "planted-citation": not_tested,
+        },
+    )
+    # A real problem fails the command, and so does a check in which nothing could show.
+    stale = PlantCheck("planted-stale", "answer", tests=9, predicted=2, detected=2)
+    lost = PlantCheck("planted-citation", "citation", tests=9, predicted=1, missed=["one"])
+    empty = PlantCheck("planted-retrieval", "retrieval", tests=9)
+    for checks, status in (([stale, lost], 1), ([empty], 1), ([stale, empty], 0)):
+        monkeypatch.setattr("docstress.validate.validate", lambda _, found=checks: found)
+        assert result_of_the_command()[0] == status
 
 
 def test_shrinking_keeps_the_failure_and_removes_the_rest() -> None:

@@ -29,8 +29,13 @@ class PlantCheck:
     false_alarms: list[str] = field(default_factory=list)
 
     @property
+    def problems(self) -> int:
+        return len(self.missed) + len(self.misattributed) + len(self.false_alarms)
+
+    @property
     def ok(self) -> bool:
-        return not (self.missed or self.misattributed or self.false_alarms) and self.predicted > 0
+        """Found wherever it can show. Without a test that can show it, nothing was checked."""
+        return not self.problems and self.predicted > 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -80,10 +85,12 @@ def format_checks(checks: list[PlantCheck]) -> str:
         f"{'planted target':<20} {'stage':<11} {'tests':>5} {'planted':>8} {'found':>6}  result"
     ]
     for c in checks:
-        problems = len(c.missed) + len(c.misattributed) + len(c.false_alarms)
+        if c.problems:
+            result = f"FAILED ({count(c.problems, 'problem')})"
+        else:
+            result = "ok" if c.ok else "not tested (this bug cannot show in this suite)"
         lines.append(
-            f"{c.target:<20} {c.stage:<11} {c.tests:>5} {c.predicted:>8} {c.detected:>6}  "
-            + ("ok" if c.ok else f"FAILED ({count(problems, 'problem')})")
+            f"{c.target:<20} {c.stage:<11} {c.tests:>5} {c.predicted:>8} {c.detected:>6}  {result}"
         )
         for label, items in (
             ("missed", c.missed),

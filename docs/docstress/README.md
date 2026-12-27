@@ -148,7 +148,8 @@ For `arden_hx200` (134 tests per target):
 | planted-citation | citation | 35 | 35 |
 
 This validates the checks and the attribution logic. It does not show how many real bugs
-DocStress finds in other systems.
+DocStress finds in other systems. A suite of your own may have no test in which one of the bugs can
+show, for example when every value is in a table; that line then says "not tested".
 
 ## Reproducible cases, replay and shrinking
 

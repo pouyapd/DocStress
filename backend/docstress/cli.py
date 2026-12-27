@@ -186,7 +186,8 @@ def _validate(args: argparse.Namespace) -> int:
 
     checks = validate(_suite(args.suite))
     print(format_checks(checks))
-    return 0 if all(check.ok for check in checks) else 1
+    # A suite of your own may have no test in which one of the bugs can show. That is no failure.
+    return 1 if any(c.problems for c in checks) or not any(c.ok for c in checks) else 0
 
 
 def _serve(args: argparse.Namespace) -> int:
