@@ -106,13 +106,3 @@ setting was changed afterwards.
 * A CI run of this branch (it has not been pushed), a deployment, or a measurement on the free
   instance.
 * Any customer or consultant contact or validation.
-
-## Next steps, in order
-
-1. Owner review; push the branch and open a pull request; CI including the new gate.
-2. Deploy with a database copy first; migrations 0003 and 0004 run at start
-   ([DEPLOYMENT.md](DEPLOYMENT.md)).
-3. A semantic relevance signal (for example the bge-small similarity between question and
-   passage, or the browser's NLI model on the server), developed on new development questions,
-   then a new held-out test split with a second annotator.
-4. A pilot with users on public MDR/IVDR/MDCG documents, recording where answers fail.

@@ -10,6 +10,11 @@
 - **Docs:** removed `docs/RELEASE_READINESS.md`, the assessment of a former GroundedAI development
   branch. Its results are in the hardening and evidence-quality reports, its open points in
   `docs/KNOWN_LIMITATIONS.md` and `docs/PRIVACY.md`.
+- **Docs:** removed three notes written for the author: `docs/IMPLEMENTATION_STATUS.md` (a status note
+  of October 2026), `docs/RELEASE_CHECKLIST.md` (the checklist of version 0.1.0) and
+  `docs/PORTFOLIO_SUMMARY.md`. The to-do list at the end of the hardening report is out as well.
+  Results stay in `docs/TESTING.md`, `docs/EVALUATION.md`, `docs/FINETUNING.md`,
+  `docs/RELIABILITY_AUDIT.md` and `docs/DEPLOYMENT_STATUS.md`.
 
 ## DocStress 0.2.0 (2026-12-27)
 
