@@ -140,7 +140,8 @@ def test_numbers_in_words_count_where_people_or_models_write(text: str, value: V
         ("someone day", Value(1, "day")),  # part of another word
         ("three", Value(3, "month")),  # no unit
         ("three hours", Value(3, "min")),  # another unit
-        ("two thousand hours", Value(2000, "h")),  # above a hundred: only with digits
+        ("one hundred and one days", Value(101, "day")),  # above a hundred: only with digits
+        ("two thousand hours", Value(2000, "h")),
         ("two and a half kilograms", Value(2.5, "kg")),
     ],
 )

@@ -103,8 +103,9 @@ def test_todays_engine_judges_the_recorded_answers_as_then(system: str, suite: s
     here = (SYSTEMS[system], suite)
     assert judged == {k: v for k, v in corrected("verdict").items() if k[:2] == here}
     # ... and where there are none, the whole report is the same: rates, stages, documents, pages.
+    # Only the version of the engine that judged is its own.
     if not judged:
-        assert today == then
+        assert {**today, "docstress": then["docstress"]} == then
 
 
 @every_job

@@ -70,6 +70,12 @@ RULES: dict[str, Callable[[str], bool]] = {
     "needs one at first": lambda text: (
         "Charlie" in text and ("Alpha" in text or "Bravo" not in text)
     ),
+    # The same, and Bravo is needed as long as Echo is there: it takes two rounds more.
+    "needs two at first": lambda text: (
+        "Golf" in text
+        and ("Alpha" in text or "Bravo" not in text)
+        and ("Bravo" in text or "Echo" not in text)
+    ),
 }
 
 
@@ -133,9 +139,14 @@ def test_what_the_failure_needs_stays_in_every_document(fussy: Any) -> None:
     assert replay(result.case).reproduced
 
 
-def test_a_block_that_was_needed_at_first_is_tried_again(fussy: Any) -> None:
-    result = shrink(fussy("needs one at first"))
-    assert texts(result.case) == ["The shelf carries {fact:load}.", "Charlie."]
+@pytest.mark.parametrize(
+    ("rule", "needed"), [("needs one at first", "Charlie."), ("needs two at first", "Golf.")]
+)
+def test_a_block_that_was_needed_at_first_is_tried_again(
+    fussy: Any, rule: str, needed: str
+) -> None:
+    result = shrink(fussy(rule))
+    assert texts(result.case) == ["The shelf carries {fact:load}.", needed]
     assert result.minimal
 
 
@@ -145,7 +156,9 @@ def test_the_search_ends_at_its_limit_and_says_so(fussy: Any) -> None:
     for limit in (1, 2, 5):
         cut = shrink(fussy("needs two"), max_attempts=limit)
         assert not cut.minimal
-        assert limit <= cut.attempts == Fussy.asked <= limit + 1  # one more to record the result
+        # Exactly the limit, and one more to record the failure when nothing could be left out.
+        nothing_left_out = cut.blocks_after == cut.blocks_before
+        assert cut.attempts == Fussy.asked == limit + nothing_left_out
         assert cut.blocks_after > full.blocks_after
         assert replay(cut.case).reproduced
 

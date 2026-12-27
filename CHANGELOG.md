@@ -93,8 +93,8 @@ Notes for readers in `docs/docstress/RELEASE_NOTES.md`.
   of the failed stage was green when the failure started at the answer. Passed is green and failed is
   red again. A test looks for style rules that contradict each other.
 - **New:** `docstress --version`.
-- **New:** tests for 40 places where a small error in the engine, put there on purpose, was noticed by
-  no test.
+- **New:** tests for the places where a small error, put into the engine on purpose, had been noticed
+  by no test.
 
 ## DocStress 0.1.0 (2026-12-26)
 
