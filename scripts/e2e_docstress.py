@@ -208,6 +208,25 @@ def _wait_select(page: Any, predicate: str) -> None:
     )
 
 
+# The colours of a failure's stages, each with the colour that the theme has for its meaning.
+STAGE_COLOURS = """() => {
+  const shown = (selector, property) =>
+    getComputedStyle(document.querySelector(selector))[property];
+  const theme = (name) => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.color = `var(${name}, transparent)`;
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  };
+  return [
+    [shown(".ds-pipe-pass .ds-pipe-icon", "color"), theme("--good")],
+    [shown(".ds-pipe-fail .ds-pipe-icon", "color"), theme("--bad")],
+    [shown(".ds-pipe-first", "borderTopColor"), theme("--bad")],
+  ];
+}"""
+
+
 def _h1(page: Any) -> str:
     return str(page.locator("main h1").first.inner_text()).strip()
 
@@ -678,6 +697,12 @@ def journey(
     page.wait_for_url(re.compile(r"#/failures/"))
     page.wait_for_selector("main h1", timeout=STEP_TIMEOUT_MS)
     checks.check("a failure opens in detail", _h1(page).startswith(f"{first_id} · "), _h1(page))
+    colours = page.evaluate(STAGE_COLOURS)
+    checks.check(
+        "passed stages are green, the failed one is red",
+        all(shown == meant for shown, meant in colours) and len(colours) == 3,
+        str(colours),
+    )
 
     # ------------------------------------------------------------ replay and shrink
     page.get_by_role("button", name="Replay").click()

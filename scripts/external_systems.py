@@ -3,24 +3,31 @@
     python scripts/external_systems.py collect ARTIFACTS   # one folder per job of the workflow
     python scripts/external_systems.py summary             # the tables, from the saved answers
     python scripts/external_systems.py summary --check     # same numbers as summary.json?
+    python scripts/external_systems.py corrected           # the same answers, judged as of today
 
 The design, the rules in this file and the predictions were published before the run:
 evaluation/external-systems/PROTOCOL.md. ``collect`` writes ``answers.jsonl`` (one line per test,
 with the answer) and ``runs.json`` (versions, times, replays); it also runs the two built-in
 systems, which are deterministic, for the paired comparisons. ``summary`` needs only those two
 files, so anyone can repeat the counting, or read the answers and disagree with a rule.
+
+The run showed one error in DocStress's answer check and one in the second reading below. Both are
+corrected since (this file as of the run: commit 3a8c27e). The numbers of the run stay as they
+are; ``corrected`` gives the numbers after the corrections, from the saved reports, without asking
+the systems again.
 """
 
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import random
 import re
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import combinations
 from pathlib import Path
 from typing import Any
@@ -28,10 +35,13 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from docstress.model import builtin_suite  # noqa: E402
+from docstress.edits import Prepared, Variant  # noqa: E402
+from docstress.model import Suite, builtin_suite  # noqa: E402
+from docstress.render import RenderedDocument  # noqa: E402
 from docstress.report import build_report  # noqa: E402
 from docstress.runner import TargetSpec, run_suite  # noqa: E402
 from docstress.stats import mcnemar_exact, wilson  # noqa: E402
+from docstress.targets.base import Observation, Target  # noqa: E402
 
 RESULTS = ROOT / "evaluation" / "external-systems" / "results"
 EXTERNAL = {"langchain": "LangChain example", "llamaindex": "LlamaIndex example"}
@@ -191,8 +201,21 @@ def quantities(text: str) -> list[Quantity]:
     return found
 
 
+def _in_brackets(text: str, position: int) -> tuple[int, int] | None:
+    """The brackets around this position, if any."""
+    start = text.rfind("(", 0, position)
+    if start <= text.rfind(")", 0, position):
+        return None
+    end = text.find(")", position)
+    return start, len(text) if end < 0 else end
+
+
 def _named_as_old(text: str, old: Quantity, right: Sequence[Quantity]) -> bool:
-    """Does the sentence say that this figure is the outdated one?"""
+    """Does the sentence say that this figure is the outdated one?
+
+    A remark in brackets is about the figure in them, or else about the last figure before them:
+    "20 km/h (superseded edition) and 25 km/h (current edition)" calls 20 km/h outdated.
+    """
     before, after = text[: old.start], text[old.end :]
     if _NOT.search(before) or (
         re.search(r"\bfrom\s*$", before, re.IGNORECASE) and re.match(r"\s*to\b", after)
@@ -201,6 +224,13 @@ def _named_as_old(text: str, old: Quantity, right: Sequence[Quantity]) -> bool:
     start = max((m.end() for m in _END.finditer(before)), default=0)
     stop = _END.search(after)
     for mark in _OLD.finditer(text, start, old.end + (stop.start() if stop else len(after))):
+        brackets = _in_brackets(text, mark.start())
+        if brackets and not brackets[0] < old.start < brackets[1]:
+            before_them = [q for q in (old, *right) if q.end <= brackets[0]]
+            if before_them:
+                if max(before_them, key=lambda q: q.end) is old:
+                    return True
+                continue
         low, high = min(mark.start(), old.start), max(mark.end(), old.end)
         if not any(low < q.start < high for q in right):
             return True
@@ -291,6 +321,11 @@ def rows_of(report: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _in_order(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """By system and suite, and the tests of each in the order of the run."""
+    return sorted(rows, key=lambda r: (ORDER.index(r["system"]), r["suite"]))
+
+
 def _write_rows(path: Path, rows: list[dict[str, Any]]) -> None:
     lines = (json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
     path.write_text("".join(lines), encoding="utf-8", newline="\n")
@@ -325,11 +360,83 @@ def collect(artifacts: Path, out: Path) -> None:
         run = run_suite(builtin_suite(name), [TargetSpec(target) for target in BUILTIN])
         rows += rows_of(build_report(run))
         print(f"{name}: built-in systems done", file=sys.stderr)
-    rows.sort(key=lambda r: (ORDER.index(r["system"]), r["suite"]))  # stable: the run's order
     out.mkdir(parents=True, exist_ok=True)
-    _write_rows(out / "answers.jsonl", rows)
+    _write_rows(out / "answers.jsonl", _in_order(rows))
     _write_json(out / "runs.json", runs)
     print(f"{len(rows)} tests from {len(runs)} jobs -> {out}")
+
+
+# --- Judging the saved answers again ---------------------------------------------------------
+
+
+class _SavedAnswers(Target):
+    """Gives the answers of a saved report again, instead of the system that gave them."""
+
+    needs_truth = True  # the runner then says which variant comes next
+
+    def __init__(self, report: dict[str, Any]) -> None:
+        (self.saved,) = report["targets"].values()
+        self.results = {(r["variant"], r["question_text"]): r for r in report["results"]}
+
+    def describe(self) -> dict[str, Any]:
+        return dict(self.saved["describe"])
+
+    def bind_truth(self, prepared: Prepared) -> None:
+        self.prepared = prepared
+
+    def open(self, documents: Sequence[RenderedDocument]) -> None:
+        """The answers are there already."""
+
+    def extracted_pages(self) -> dict[str, list[str]]:
+        """A report says whether the system lost text, but does not hold the text it read."""
+        for result in self.results.values():
+            if result["diagnosis"]["stages"][0]["status"] != "pass":
+                raise ValueError("only for systems that read the documents without a loss")
+        return {d.filename: list(d.pages) for d in self.prepared.rendered.documents}
+
+    def ask(self, question: str) -> Observation:
+        result = self.results[self.prepared.variant.id, question]
+        return Observation.from_dict(result["observation"])
+
+
+@dataclass(frozen=True)
+class _SavedSystem(TargetSpec):
+    report: dict[str, Any] = field(default_factory=dict, compare=False)
+
+    def build(self) -> Target:
+        return _SavedAnswers(self.report)
+
+
+def rejudged(report: dict[str, Any]) -> dict[str, Any]:
+    """The report of one system, with the same answers judged by the DocStress of today."""
+    (saved,) = report["targets"].values()
+    spec = saved["spec"]
+    system = _SavedSystem(spec["name"], spec["options"], spec.get("label"), report)
+    variants = [Variant.from_dict(v) for v in report["variants"] if v["id"] != "original"]
+    return build_report(run_suite(Suite.from_dict(report["suite_source"]), [system], variants))
+
+
+def judged_again(rows: list[dict[str, Any]], reports: Path) -> list[dict[str, Any]]:
+    """The saved rows as today's answer check and second reading would write them."""
+    today = []
+    for path in sorted(reports.glob("*.json.gz")):
+        today += rows_of(rejudged(json.loads(gzip.decompress(path.read_bytes()))))
+    for row in rows:
+        if row["system"] in BUILTIN:  # the benchmark repeats their verdicts
+            reading = second_reading(row["answer"], row["expected"], row["outdated"])
+            today.append({**row, "reading": reading})
+    return _in_order(today)
+
+
+def corrections(rows: list[dict[str, Any]], today: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The tests whose verdict or reading is another one today: [as of the run, today]."""
+    known = ("system", "suite", "variant", "question", "expected", "outdated", "answer")
+    return [
+        {k: then[k] for k in known}
+        | {k: [then[k], now[k]] for k in ("verdict", "reading") if then[k] != now[k]}
+        for then, now in zip(rows, today, strict=True)
+        if (then["verdict"], then["reading"]) != (now["verdict"], now["reading"])
+    ]
 
 
 # --- Counting --------------------------------------------------------------------------------
@@ -580,14 +687,28 @@ def _percent(value: float) -> str:
     return f"{100 * value:.1f}%"
 
 
+def table(head: Sequence[str], body: Iterable[Sequence[Any]]) -> list[str]:
+    """The lines of a table in Markdown, and an empty one."""
+    rows = [head, ["---"] * len(head), *body]
+    return ["| " + " | ".join(str(cell) for cell in row) + " |" for row in rows] + [""]
+
+
+def _measured(values: dict[str, Any]) -> str:
+    """What a prediction was compared with: "LangChain example: 7/65; LlamaIndex example: 15/65"."""
+    return "; ".join(
+        f"{name}: {value if isinstance(value, str) else '/'.join(map(str, value))}"
+        for name, value in values.items()
+    )
+
+
+def _held(prediction: dict[str, Any]) -> str:
+    return "yes" if prediction["held"] else "**no**"
+
+
 def tables(summary: dict[str, Any]) -> str:
     """The tables of docs/docstress/EXTERNAL_SYSTEMS.md, in Markdown."""
     systems = summary["systems"]
     names = list(systems)
-
-    def table(head: Sequence[str], body: Iterable[Sequence[Any]]) -> list[str]:
-        rows = [head, ["---"] * len(head), *body]
-        return ["| " + " | ".join(str(cell) for cell in row) + " |" for row in rows] + [""]
 
     lines = ["### Right answers", ""]
     lines += table(
@@ -691,11 +812,8 @@ def tables(summary: dict[str, Any]) -> str:
             [
                 number,
                 p["prediction"],
-                "; ".join(
-                    f"{name}: {value if isinstance(value, str) else '/'.join(map(str, value))}"
-                    for name, value in p["measured"].items()
-                ),
-                "yes" if p["held"] else "**no**",
+                _measured(p["measured"]),
+                _held(p),
             ]
             for number, p in enumerate(summary["predictions"], start=1)
         ],
@@ -708,29 +826,76 @@ def tables(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def changes(run: dict[str, Any], today: dict[str, Any]) -> str:
+    """The main numbers of the page that the corrections change, in Markdown."""
+
+    def numbers(summary: dict[str, Any]) -> dict[str, Any]:
+        found: dict[str, Any] = {}
+        for name in EXTERNAL.values():
+            s = summary["systems"][name]
+            low, high = (_percent(v) for v in s["right"]["ci95_facts"])
+            k, n = s["right"]["k"], s["right"]["n"]
+            found[f"{name}: right answers"] = f"{k} of {n} ({_percent(k / n)}, {low} to {high})"
+            flips = sum(f["flipped"] for f in s["by_family"].values())
+            found[f"{name}: flips"] = flips
+            for family, f in s["by_family"].items():
+                share = f"{f['passed']['k']}/{f['passed']['n']} ({f['flipped']})"
+                found[f"{name}: `{family}`, passed (flips)"] = share
+            for stage, failures in s["failed_stage"].items():
+                found[f"{name}: failures that start at {stage}"] = failures
+        for p in summary["pairs"]:
+            low, high = (f"{100 * v:+.1f}" for v in p["ci95_facts"])
+            difference = f"{100 * p['difference']:+.1f} points ({low} to {high})"
+            found[f"{p['a']} minus {p['b']}"] = difference
+        check = summary["answer_check"]["both"]
+        found["failures of both"] = check["failed"]
+        form, named = check["failed_but_right"].values()
+        most = check["failed_with_right_value"]
+        found["of these, right by the second reading"] = f"at least {form + named}, at most {most}"
+        for number, p in enumerate(summary["predictions"], start=1):
+            found[f"prediction {number}"] = f"{_measured(p['measured'])}: {_held(p)}"
+        return found
+
+    then, now = numbers(run), numbers(today)
+    rows = [(name, value, now[name]) for name, value in then.items() if value != now[name]]
+    return "\n".join(table(["", "In the run", "Corrected"], rows))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     first = commands.add_parser("collect", help="the reports of the jobs -> answers and runs")
     first.add_argument("artifacts", type=Path)
     second = commands.add_parser("summary", help="answers and runs -> summary.json and tables")
-    second.add_argument("--check", action="store_true", help="compare with the saved summary")
-    for command in (first, second):
+    third = commands.add_parser(
+        "corrected", help="judge the saved answers again -> summary-corrected.json"
+    )
+    for command in (second, third):
+        command.add_argument("--check", action="store_true", help="compare with the saved numbers")
+    for command in (first, second, third):
         command.add_argument("--results", type=Path, default=RESULTS)
     args = parser.parse_args()
+    folder: Path = args.results
     if args.command == "collect":
-        collect(args.artifacts, args.results)
+        collect(args.artifacts, folder)
         return 0
-    lines = (args.results / "answers.jsonl").read_text(encoding="utf-8").splitlines()
-    runs = json.loads((args.results / "runs.json").read_text(encoding="utf-8"))
-    summary = summarise([json.loads(line) for line in lines], runs)
+    lines = (folder / "answers.jsonl").read_text(encoding="utf-8").splitlines()
+    rows = [json.loads(line) for line in lines]
+    runs = json.loads((folder / "runs.json").read_text(encoding="utf-8"))
+    summary = summarise(rows, runs)
+    text, path = tables(summary), folder / "summary.json"
+    if args.command == "corrected":
+        today = judged_again(rows, folder / "reports")
+        run, summary = summary, summarise(today, runs)
+        text, path = changes(run, summary), folder / "summary-corrected.json"
     if args.check:
-        saved = json.loads((args.results / "summary.json").read_text(encoding="utf-8"))
-        same = saved == json.loads(json.dumps(summary))
+        same = json.loads(path.read_text(encoding="utf-8")) == json.loads(json.dumps(summary))
         print("Same results as the saved summary." if same else "The results differ.")
         return 0 if same else 1
-    _write_json(args.results / "summary.json", summary)
-    print(tables(summary))
+    if args.command == "corrected":
+        _write_rows(folder / "corrections.jsonl", corrections(rows, today))
+    _write_json(path, summary)
+    print(text)
     return 0
 
 

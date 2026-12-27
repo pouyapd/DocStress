@@ -36,7 +36,7 @@ it("starts at zero on a page that was idle, and again for the next run", async (
     },
     cancel: async () => undefined,
     replay: async () => ({ reproduced: true, documents_identical: true, differences: [] }),
-    shrink: async () => ({ case: {}, blocks: [1, 1], documents: [1, 1] }),
+    shrink: async () => ({ case: {}, blocks: [1, 1], documents: [1, 1], minimal: true }),
     checkHttp: async () => ({ reachable: true, status: 200, extracted: false, detail: "" }),
   };
   render(<App backend={backend} initialRuns={[]} />);

@@ -10,7 +10,7 @@ Run on 2026-12-26. Protocol, written and frozen before the first run:
 |---|---|---|
 | Benchmark ([BENCHMARK.md](BENCHMARK.md)) | GroundedAI 58.1%, baseline 55.6% of tests passed; difference not significant (p = 0.33) | how two systems under test behave. Not DocStress's accuracy. |
 | **Diagnostic evaluation (this page)** | precision 1.000, recall 1.000 on the held-out split (details below) | how often DocStress is right when it says a system failed, and at which stage |
-| Software tests | unit and methodology tests; 76/76 end-to-end browser checks | that DocStress works as programmed. They do not show that it finds defects in other systems. |
+| Software tests | unit, methodology and end-to-end browser tests, on every pull request | that DocStress works as programmed. They do not show that it finds defects in other systems. |
 
 The three are kept apart. This evaluation changed no test of the benchmark and no pass rate of
 the two systems.
@@ -132,21 +132,21 @@ All on the development split, before the held-out run:
 The defect families above are the kinds of fault DocStress was designed to find. To show where
 it is wrong, five **probes** change correct outputs in ways a careful reader would judge
 differently from DocStress. They were added after the protocol, run on the development suites
-only, and are not part of the measures above (`results/probe.json`).
+only, and are not part of the measures above.
 
 | Probe | A careful reader says | DocStress | Tests changed | DocStress wrong |
 |---|---|---|---|---|
 | Correct value only in another unit (8 bar as 800 kPa) | correct | fails it: "does not state 8 bar" | 316 | 316 (all) |
-| Correct value in words ("eight bar") | correct | fails it | 263 | 263 (all) |
+| Correct value in words ("eight bar") | correct | failed it; [passes it now](#changes-since-this-evaluation) | 263 | 263 (all), now none |
 | Correct value, and the old value named as the earlier edition's | correct | fails it as ambiguous | 114 | 114 (all) |
 | Hedged answer: the value or a second value of the same unit | not an answer | passes it | 670 | 670 (all) |
 | Citation of every page of the document | no help to a reader | passes it | 296 | 296 (all) |
 
 What this means for users:
 
-* DocStress expects the value as a number with one of the unit's accepted spellings. A system
-  that converts units or writes numbers in words is reported as failing, and the report says
-  "does not state ...". Check such failures by reading the answer.
+* DocStress expects the value with one of the unit's accepted spellings. A system that converts
+  units is reported as failing, and the report says "does not state ...". Check such failures by
+  reading the answer.
 * An answer that names the outdated value, even to say it is outdated, is reported as
   ambiguous.
 * DocStress does not catch hedging between the right value and an unrelated one, or citations
@@ -169,8 +169,14 @@ What this means for users:
 After the runs above, the answer check learned more spellings of a right value: other cases
 ("3000 RPM"), short forms ("20 mins"), typographic hyphens and values in Markdown
 ([CHANGELOG](../../CHANGELOG.md)). The development split and the probes were run again with that
-version and gave the same results; only the run times differ. The held-out split was not run again,
-because it is meant to be used once.
+version and gave the same results; only the run times differ.
+
+On 27 December 2026 it learned whole numbers up to one hundred in words, because the
+[study with two language-model systems](EXTERNAL_SYSTEMS.md#corrected-since) had answers of this kind.
+Both were run again: the development split gave the same results, and of the five probes only "in
+words" changed, from 263 wrong to none. `results/probe.json` is from this last run.
+
+The held-out split was not run again, because it is meant to be used once.
 
 ## Reproduce
 

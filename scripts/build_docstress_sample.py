@@ -5,10 +5,10 @@
 
 * ``docstress-samples/<suite>.json``: for every built-in suite, a full run on the reference
   control, the naive baseline and the frozen GroundedAI system, made by the same code as
-  ``docstress run``, and next to them the recorded runs of two systems with a language model
-  (the external-systems study, ``docs/docstress/EXTERNAL_SYSTEMS.md``). The page loads the sample
-  of a suite when that suite is first shown, so visitors see real results at once and can run
-  tests themselves in the page.
+  ``docstress run``, and next to them the recorded answers of two systems with a language model
+  (the external-systems study, ``docs/docstress/EXTERNAL_SYSTEMS.md``), judged by the same code.
+  The page loads the sample of a suite when that suite is first shown, so visitors see real
+  results at once and can run tests themselves in the page.
 * ``docstress-catalog.json``: the suites, targets and edit families (``docstress.catalog.info``),
   so the page can show them before the Python runtime has started.
 
@@ -26,7 +26,9 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "backend"))
+sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "scripts")]
+
+from external_systems import rejudged  # noqa: E402
 
 from docstress.catalog import info  # noqa: E402
 from docstress.edits import generate_variants  # noqa: E402
@@ -49,13 +51,14 @@ RECORDED_SYSTEMS = {
 
 
 def add_recorded(report: dict[str, Any], folder: Path = RECORDED) -> None:
-    """Put the recorded runs of a suite next to the systems that ran just now."""
+    """Put the recorded answers for a suite next to the systems that ran just now."""
     for system, detail in RECORDED_SYSTEMS.items():
         path = folder / f"{system}-{report['suite']['id']}.json.gz"
         recorded = json.loads(gzip.decompress(path.read_bytes()))
         for part in ("suite_source", "documents"):  # the same tests on byte-identical PDFs
             if recorded[part] != report[part]:
                 raise SystemExit(f"{path.name} was recorded on another version of the {part}")
+        recorded = rejudged(recorded)
         for target in recorded["targets"].values():
             target["describe"] |= {"detail": detail, "recorded": RECORDED_ON}
         report["targets"] |= recorded["targets"]

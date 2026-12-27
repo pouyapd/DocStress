@@ -47,6 +47,8 @@ def test_unit_is_not_a_prefix_of_a_word() -> None:
 def test_thousands_and_percent_forms() -> None:
     assert states("after 2,000 hours", Value(2000, "h"))
     assert states("after 2000 h of operation", Value(2000, "h"))
+    assert states("after 1,000 hours", Value(1000, "h"))
+    assert not states("after 1,000 hours", Value(0, "h"))
     assert states("at 95% humidity", Value(95, "%"))
     assert states("at 95 percent humidity", Value(95, "%"))
 
@@ -96,6 +98,55 @@ def test_states_accepts_the_spellings_people_and_models_write(text: str, value: 
 )
 def test_states_keeps_units_apart(text: str, value: Value) -> None:
     assert not states(text, value)
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("Three months.", Value(3, "month")),
+        ("a three-month notice period", Value(3, "month")),
+        ("two\u00a0months in advance", Value(2, "month")),
+        ("Twenty-four hours.", Value(24, "h")),
+        ("twenty four hours", Value(24, "h")),
+        ("twenty\u2011four hours", Value(24, "h")),
+        ("within ninety days", Value(90, "day")),
+        ("ninety-nine percent", Value(99, "%")),
+        ("up to forty degrees Celsius", Value(40, "C")),
+        ("twelve kilometres per hour", Value(12, "km/h")),
+        ("a hundred metres", Value(100, "m")),
+        ("ONE HUNDRED METRES", Value(100, "m")),
+        ("zero days", Value(0, "day")),
+    ],
+)
+def test_numbers_in_words_count_where_people_or_models_write(text: str, value: Value) -> None:
+    assert states(text, value, words=True)
+    assert not states(text, value)  # DocStress itself writes digits in every document
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("twenty-three months", Value(3, "month")),  # the end of a longer number
+        ("twenty three months", Value(3, "month")),
+        ("twenty\u2011three months", Value(3, "month")),
+        ("a hundred and three months", Value(3, "month")),
+        ("one hundred three months", Value(3, "month")),
+        ("a thousand and one days", Value(1, "day")),
+        ("eight point five bar", Value(5, "bar")),
+        ("thirteen months", Value(3, "month")),
+        ("three hundred days", Value(3, "day")),  # its beginning
+        ("three hundred days", Value(100, "day")),
+        ("three and a half months", Value(3, "month")),
+        ("someone day", Value(1, "day")),  # part of another word
+        ("three", Value(3, "month")),  # no unit
+        ("three hours", Value(3, "min")),  # another unit
+        ("one hundred and one days", Value(101, "day")),  # above a hundred: only with digits
+        ("two thousand hours", Value(2000, "h")),
+        ("two and a half kilograms", Value(2.5, "kg")),
+    ],
+)
+def test_a_part_of_another_number_in_words_does_not_count(text: str, value: Value) -> None:
+    assert not states(text, value, words=True)
 
 
 @pytest.mark.parametrize("unit", sorted(UNITS))

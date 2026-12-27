@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - "examples/systems/**"
+      - "!examples/systems/README.md"
       - ".github/workflows/external-systems.yml"
 
 permissions:

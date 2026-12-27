@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from docstress import __version__
 from docstress.case import load_case, make_case, replay, save_case
 from docstress.compare import compare, format_comparison
 from docstress.edits import FAMILIES, generate_variants
@@ -175,6 +176,8 @@ def _shrink(args: argparse.Namespace) -> int:
         f"{result.blocks_before} -> {count(result.blocks_after, 'block')} "
         f"({count(result.attempts, 'attempt')}). Saved {out}"
     )
+    if not result.minimal:
+        print("Stopped at the limit; a higher --max-attempts may find a smaller case.")
     return 0
 
 
@@ -234,6 +237,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="docstress",
         description="Metamorphic stress tests for document question answering systems.",
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
 
     run = commands.add_parser("run", help="run a suite against one or more targets")
@@ -285,7 +289,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     small = commands.add_parser("shrink", help="reduce a failure case to a minimal one")
     small.add_argument("case", help="case JSON file")
     small.add_argument("--out", help="output file (default: CASE.min.json)")
-    small.add_argument("--max-attempts", type=int, default=300)
+    small.add_argument(
+        "--max-attempts",
+        type=int,
+        default=300,
+        help="stop after asking the target this often (default: 300)",
+    )
     small.set_defaults(handler=_shrink)
 
     check = commands.add_parser("validate", help="check DocStress against planted bugs")

@@ -1,4 +1,4 @@
-"""End to end: controls, the independent baseline, saved cases and their replay."""
+"""End to end: controls, the naive baseline, saved cases and their replay."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from docstress.case import load_case, make_case, replay, save_case
 from docstress.cli import main
 from docstress.edits import generate_variants
 from docstress.model import builtin_suite
-from docstress.report import build_report
+from docstress.report import build_report, format_summary
 from docstress.runner import Outcome, RunResult, TargetSpec, run_suite
 
 SUITE = builtin_suite("arden_hx200")
@@ -67,6 +67,27 @@ def test_report_counts_and_comparisons(run: RunResult) -> None:
         ("reference-blind", "naive"),
     }
     json.dumps(report)  # plain JSON
+
+
+def test_the_summary_reports_only_what_happened(run: RunResult) -> None:
+    report = build_report(run)
+    for data in report["targets"].values():
+        overall = data["overall"]
+        assert (overall["unattributed"], overall["upstream_unobservable"]) == (0, 0)
+        assert overall["ambiguous_warned"] == 0
+    text = format_summary(report)
+    for absent in ("error", "unobservable", "warned", "failed at: \n"):
+        assert absent not in text
+    naive = report["targets"]["naive"]["overall"]
+    assert f"naive: {naive['failures']} failures in {naive['tests']} tests" in text
+
+
+def test_a_case_is_saved_in_a_new_folder_and_can_be_read(run: RunResult, tmp_path: Path) -> None:
+    result = next(r for r in _results(run, "naive") if r.expectation.fact == "max_ambient")
+    case = make_case(SUITE, TargetSpec("naive"), {}, result, run.documents[result.variant.id])
+    path = save_case(case, tmp_path / "a" / "new" / "folder" / "case.json")
+    assert '"expected": "40 °C"' in path.read_text(encoding="utf-8")  # not "40 \\u00b0C"
+    assert load_case(path) == json.loads(json.dumps(case))
 
 
 def test_saved_failures_replay_identically(run: RunResult, tmp_path: Path) -> None:

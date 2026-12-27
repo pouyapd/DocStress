@@ -28,8 +28,7 @@ _MARKUP = re.compile(r"[*`]|__")
 @dataclass(frozen=True, slots=True)
 class AnswerCheck:
     verdict: Verdict
-    expected_found: bool
-    forbidden_found: tuple[str, ...]
+    forbidden_found: tuple[str, ...] = ()
 
     @property
     def passed(self) -> bool:
@@ -47,14 +46,10 @@ def as_read(answer: str) -> str:
 
 def check_answer(answer: str | None, abstained: bool, expectation: Expectation) -> AnswerCheck:
     if abstained or not answer:
-        return AnswerCheck("abstained", False, ())
+        return AnswerCheck("abstained")
     text = as_read(answer)
-    expected = states(text, expectation.expected)
-    forbidden = tuple(v.text for v in expectation.forbidden if states(text, v))
-    if expected and not forbidden:
-        return AnswerCheck("correct", True, ())
+    expected = states(text, expectation.expected, words=True)
+    forbidden = tuple(v.text for v in expectation.forbidden if states(text, v, words=True))
     if expected:
-        return AnswerCheck("ambiguous", True, forbidden)
-    if forbidden:
-        return AnswerCheck("stale", False, forbidden)
-    return AnswerCheck("missing", False, ())
+        return AnswerCheck("ambiguous" if forbidden else "correct", forbidden)
+    return AnswerCheck("stale" if forbidden else "missing", forbidden)

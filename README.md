@@ -155,8 +155,10 @@ the single run. Full results: [EXTERNAL_SYSTEMS.md](docs/docstress/EXTERNAL_SYST
 * **Page breaks.** When a page break cuts a sentence before its figure, the LlamaIndex example can
   finish it with a made-up one: 10 bar for 8 bar, 250 mL for 2 mL, 1200 mm for 1100 mm. In 6 tests its
   figure was in none of the passages it had retrieved.
-* **DocStress was wrong too.** It failed 9 right answers that say "Three months" for 3 months, and it
-  does not accept an answer that names both editions, even with the right labels.
+* **DocStress was wrong too.** It failed 9 right answers that say "Three months" for 3 months. It
+  reads number words since: 629 right answers and 41 flips for the LlamaIndex example
+  ([what changes](docs/docstress/EXTERNAL_SYSTEMS.md#corrected-since)); the table shows the run as it
+  was. It still does not accept an answer that names both editions, even with the right labels.
 * 113 of the 115 failures came back when their case files were run again. Five of the six
   predictions held.
 
@@ -195,8 +197,8 @@ computed without DocStress's checks. On a held-out split (three new suites, froz
 development and run once) DocStress found all 2,875 defective outputs and raised no false alarm
 on 3,520 tests of clean systems (precision and recall 1.000), and named the right stage for
 2,706 of 2,707. The defects are of the kinds DocStress was built for, and the held-out split has
-only 27 facts. Five probes show where it is wrong: correct answers in another unit or in words
-fail, and hedged answers pass. Details: [DIAGNOSTIC_EVALUATION.md](docs/docstress/DIAGNOSTIC_EVALUATION.md).
+only 27 facts. Five probes look for its errors: a correct answer in another unit fails, and a hedged
+answer passes. Details: [DIAGNOSTIC_EVALUATION.md](docs/docstress/DIAGNOSTIC_EVALUATION.md).
 
 This is not the benchmark above (pass rates of two systems) and not the software tests.
 
@@ -213,8 +215,8 @@ This is not the benchmark above (pass rates of two systems) and not the software
 * **Stale indexes are not tested.** Each variant is indexed from scratch; outdated information is
   tested with an old edition placed next to the current one.
 * **Planted bugs validate DocStress's checks**, not how many unknown bugs it finds.
-* **Strict answer form.** A value must be written as a number with one of its unit's spellings;
-  a correct answer in another unit or in words is reported as failing.
+* **Strict answer form.** A value must be written with one of its unit's spellings, in digits or, up
+  to one hundred, in words. A correct answer in another unit is reported as failing.
 
 More: [Limits](docs/docstress/README.md#limits) and [SUITES.md](docs/docstress/SUITES.md#what-the-suites-do-not-cover).
 
@@ -284,7 +286,7 @@ and local app) and the benchmark reproduction check. See [CONTRIBUTING.md](CONTR
 ## License and dependencies
 
 MIT, see [LICENSE](LICENSE). Third-party components and their licences:
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Changes: [CHANGELOG.md](CHANGELOG.md); release notes of DocStress 0.1.0: [RELEASE_NOTES.md](docs/docstress/RELEASE_NOTES.md).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Changes: [CHANGELOG.md](CHANGELOG.md); release notes: [RELEASE_NOTES.md](docs/docstress/RELEASE_NOTES.md).
 
 ## Relation to GroundedAI
 

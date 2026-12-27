@@ -2,7 +2,8 @@
 
 They hold every answer with its passages, so what they say can be checked without the systems and
 without their language model: they answered the tests that DocStress makes today, today's engine
-judges the answers as on the day of the run, and the published counts come from them.
+judges the answers as on the day of the run except for the published corrections, and the
+published counts come from them.
 """
 
 from __future__ import annotations
@@ -23,8 +24,6 @@ from docstress.edits import ORIGINAL, Prepared, generate_variants, prepare
 from docstress.model import BUILTIN_SUITES, builtin_suite
 from docstress.report import build_report
 from docstress.runner import TargetSpec, run_suite
-from docstress.targets.base import Observation
-from docstress.trace import diagnose
 from docstress.values import states
 from tests.conftest import REPO_ROOT
 from tests.docstress.test_external_systems import load
@@ -41,6 +40,33 @@ def recorded(system: str, suite: str) -> dict[str, Any]:
     path = RESULTS / "reports" / f"{system}-{suite}.json.gz"
     report: dict[str, Any] = json.loads(gzip.decompress(path.read_bytes()))
     return report
+
+
+@cache
+def study() -> ModuleType:
+    return load("scripts/external_systems.py")
+
+
+@cache
+def judged_today(system: str, suite: str) -> dict[str, Any]:
+    report: dict[str, Any] = json.loads(json.dumps(study().rejudged(recorded(system, suite))))
+    return report
+
+
+def lines_of(name: str) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in (RESULTS / name).read_text("utf-8").splitlines()]
+
+
+@cache
+def published() -> list[dict[str, Any]]:
+    return lines_of("answers.jsonl")
+
+
+@cache
+def corrected(what: str) -> dict[tuple[str, ...], list[str]]:
+    """The published corrections of verdicts or readings: test -> [in the run, today]."""
+    test = ("system", "suite", "variant", "question")
+    return {tuple(r[k] for k in test): r[what] for r in lines_of("corrections.jsonl") if what in r}
 
 
 @cache
@@ -65,41 +91,71 @@ def test_the_recorded_tests_are_the_tests_of_today(system: str, suite: str) -> N
 
 @every_job
 def test_todays_engine_judges_the_recorded_answers_as_then(system: str, suite: str) -> None:
-    for r in recorded(system, suite)["results"]:
-        expectation = prepared(suite)[r["variant"]].expectations[r["question"]]
-        # The report does not keep the extracted text, so that stage cannot be repeated.
-        today = diagnose(expectation, Observation.from_dict(r["observation"]), None).to_dict()
-        then = r["diagnosis"]
-        assert (r["key"], today["verdict"]) == (r["key"], then["verdict"])
-        assert (r["key"], today["stages"][1:]) == (r["key"], then["stages"][1:])
-
-
-@cache
-def published() -> list[dict[str, Any]]:
-    lines = (RESULTS / "answers.jsonl").read_text(encoding="utf-8").splitlines()
-    return [json.loads(line) for line in lines]
+    then, today = recorded(system, suite), judged_today(system, suite)
+    judged = {}
+    for a, b in zip(then["results"], today["results"], strict=True):
+        if a != b:
+            test = (SYSTEMS[system], suite, a["variant"], a["question_text"])
+            judged[test] = [r["diagnosis"]["verdict"] for r in (a, b)]
+            same = ("key", "expectation", "observation", "baseline_passed")
+            assert [a[k] for k in same] == [b[k] for k in same]
+    # Nothing but the published corrections ...
+    here = (SYSTEMS[system], suite)
+    assert judged == {k: v for k, v in corrected("verdict").items() if k[:2] == here}
+    # ... and where there are none, the whole report is the same: rates, stages, documents, pages.
+    # Only the version of the engine that judged is its own.
+    if not judged:
+        assert {**today, "docstress": then["docstress"]} == then
 
 
 @every_job
 def test_the_published_answers_come_from_the_reports(system: str, suite: str) -> None:
-    study = load("scripts/external_systems.py")
-    rows = [r for r in published() if (r["system"], r["suite"]) == (SYSTEMS[system], suite)]
-    assert rows == study.rows_of(recorded(system, suite))
+    rows = study().rows_of(recorded(system, suite))  # with the second reading of today
+    for row in rows:
+        test = (row["system"], row["suite"], row["variant"], row["question"])
+        if test in corrected("reading"):
+            row["reading"], now = corrected("reading")[test][0], row["reading"]
+            assert now == corrected("reading")[test][1]
+    assert rows == [r for r in published() if (r["system"], r["suite"]) == (SYSTEMS[system], suite)]
 
 
 # --- What the results page says --------------------------------------------------------------
 
 
 def test_the_tables_of_the_page_come_from_the_answers() -> None:
-    study = load("scripts/external_systems.py")
     runs = json.loads((RESULTS / "runs.json").read_text(encoding="utf-8"))
-    summary = json.loads(json.dumps(study.summarise(published(), runs)))
+    summary = json.loads(json.dumps(study().summarise(published(), runs)))
     assert summary == json.loads((RESULTS / "summary.json").read_text(encoding="utf-8"))
     page = PAGE.read_text(encoding="utf-8")
-    tables = re.split(r"^### .+$", study.tables(summary), flags=re.MULTILINE)[1:]
+    tables = re.split(r"^### .+$", study().tables(summary), flags=re.MULTILINE)[1:]
     assert len(tables) == 9
     for table in tables:
         assert table.strip() in page
+
+
+def test_the_corrected_numbers_come_from_the_same_answers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    short = {name: system for system, name in SYSTEMS.items()}
+
+    def once(report: dict[str, Any]) -> dict[str, Any]:
+        (name,) = report["targets"]
+        return judged_today(short[name], report["suite"]["id"])
+
+    monkeypatch.setattr(study(), "rejudged", once)
+    today = study().judged_again(published(), RESULTS / "reports")
+    assert study().corrections(published(), today) == lines_of("corrections.jsonl")
+    assert (len(corrected("verdict")), len(corrected("reading"))) == (9, 3)
+    runs = json.loads((RESULTS / "runs.json").read_text(encoding="utf-8"))
+    summary = json.loads(json.dumps(study().summarise(today, runs)))
+    saved = json.loads((RESULTS / "summary-corrected.json").read_text(encoding="utf-8"))
+    assert summary == saved
+    run = json.loads((RESULTS / "summary.json").read_text(encoding="utf-8"))
+    assert study().changes(run, summary).strip() in PAGE.read_text(encoding="utf-8")
+    # No prediction has another outcome, and no verdict of a built-in system changes.
+    assert [p["held"] for p in run["predictions"]] == [p["held"] for p in summary["predictions"]]
+    for name in study().BUILTIN:
+        assert run["systems"][name]["verdicts"] == summary["systems"][name]["verdicts"]
 
 
 def test_the_page_quotes_answers_word_for_word() -> None:
@@ -135,16 +191,15 @@ def test_the_counts_in_the_text_of_the_page() -> None:
         assert f"| {row} | {cells[0]} | {cells[1]} |" in page
 
     # Page breaks: wrong figures that are in none of the passages.
-    study = load("scripts/external_systems.py")
     made_up: Counter[str] = Counter()
     for system, suite in product(SYSTEMS, SUITES):
         for r in recorded(system, suite)["results"]:
             if "/page_split" in r["variant"] and r["flipped"]:
-                (kind, *_) = study.quantities(r["expectation"]["expected"])
+                (kind, *_) = study().quantities(r["expectation"]["expected"])
                 read = [
-                    q for p in r["observation"]["passages"] for q in study.quantities(p["text"])
+                    q for p in r["observation"]["passages"] for q in study().quantities(p["text"])
                 ]
-                stated = study.quantities(r["observation"]["answer"])
+                stated = study().quantities(r["observation"]["answer"])
                 figures = [q for q in stated if q.dimension == kind.dimension]
                 made_up[SYSTEMS[system]] += bool(figures) and not any(
                     q.same(x) for q in figures for x in read
@@ -204,7 +259,7 @@ def fresh(suite: str) -> dict[str, Any]:
 def test_the_demo_shows_the_recorded_runs_next_to_the_built_in_systems(
     builder: ModuleType,
 ) -> None:
-    report = fresh("orchard_fire_safety")
+    report = fresh("northwind_handbook")
     alone = json.loads(json.dumps(report))
     builder.add_recorded(report, RESULTS / "reports")
     assert list(report["targets"]) == ["naive", *SYSTEMS.values()]
@@ -225,6 +280,10 @@ def test_the_demo_shows_the_recorded_runs_next_to_the_built_in_systems(
         ("naive", "LlamaIndex example"),
         ("LangChain example", "LlamaIndex example"),
     }
+    # Judged by the engine that judges the runs a visitor starts, not by the one of that day.
+    words = [r for r in report["results"] if "Three months" in str(r["observation"]["answer"])]
+    assert len(words) > 5
+    assert all(r["passed"] for r in words)
     passed = {name: report["targets"][name]["overall"]["pass"]["k"] for name in report["targets"]}
     for (a, b), pair in pairs.items():
         assert pair["paired_tests"] == tests

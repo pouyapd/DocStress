@@ -1,0 +1,814 @@
+{
+ "systems": {
+  "LangChain example": {
+   "tests": 676,
+   "passed": {
+    "k": 617,
+    "n": 676,
+    "ci95": [
+     0.889,
+     0.9317
+    ]
+   },
+   "right": {
+    "k": 617,
+    "n": 676,
+    "ci95": [
+     0.889,
+     0.9317
+    ],
+    "ci95_facts": [
+     0.8892,
+     0.9336
+    ]
+   },
+   "by_family": {
+    "original": {
+     "passed": {
+      "k": 56,
+      "n": 57,
+      "ci95": [
+       0.9071,
+       0.9969
+      ]
+     },
+     "flipped": 0,
+     "eligible": 56
+    },
+    "value_change": {
+     "passed": {
+      "k": 56,
+      "n": 57,
+      "ci95": [
+       0.9071,
+       0.9969
+      ]
+     },
+     "flipped": 0,
+     "eligible": 56
+    },
+    "boundary_shift": {
+     "passed": {
+      "k": 283,
+      "n": 295,
+      "ci95": [
+       0.9303,
+       0.9766
+      ]
+     },
+     "flipped": 10,
+     "eligible": 289
+    },
+    "unit_restate": {
+     "passed": {
+      "k": 41,
+      "n": 41,
+      "ci95": [
+       0.9143,
+       1.0
+      ]
+     },
+     "flipped": 0,
+     "eligible": 41
+    },
+    "structure_change": {
+     "passed": {
+      "k": 53,
+      "n": 55,
+      "ci95": [
+       0.8768,
+       0.99
+      ]
+     },
+     "flipped": 1,
+     "eligible": 54
+    },
+    "superseded_edition": {
+     "passed": {
+      "k": 21,
+      "n": 57,
+      "ci95": [
+       0.2552,
+       0.4982
+      ]
+     },
+     "flipped": 35,
+     "eligible": 56
+    },
+    "question_paraphrase": {
+     "passed": {
+      "k": 107,
+      "n": 114,
+      "ci95": [
+       0.8787,
+       0.9699
+      ]
+     },
+     "flipped": 7,
+     "eligible": 112
+    }
+   },
+   "failed_stage": {
+    "extraction": 0,
+    "retrieval": 15,
+    "answer": 44,
+    "citation": 0
+   },
+   "verdicts": {
+    "ambiguous": 16,
+    "correct": 617,
+    "missing": 23,
+    "stale": 20
+   },
+   "right_without_retrieval": 2,
+   "retrieval_failures_with_value": 1,
+   "superseded_edition": {
+    "right, outdated": {
+     "tests": 55,
+     "passed": 21
+    },
+    "no right, outdated": {
+     "tests": 2,
+     "passed": 0
+    }
+   },
+   "readings": {
+    "ambiguous": {
+     "right_old_named": 5,
+     "both": 11
+    },
+    "correct": {
+     "right": 594,
+     "right_and_other": 23
+    },
+    "missing": {
+     "other": 11,
+     "declined": 10,
+     "none": 2
+    },
+    "stale": {
+     "old": 20
+    }
+   }
+  },
+  "LlamaIndex example": {
+   "tests": 676,
+   "passed": {
+    "k": 629,
+    "n": 676,
+    "ci95": [
+     0.9088,
+     0.9473
+    ]
+   },
+   "right": {
+    "k": 629,
+    "n": 676,
+    "ci95": [
+     0.9088,
+     0.9473
+    ],
+    "ci95_facts": [
+     0.9043,
+     0.9522
+    ]
+   },
+   "by_family": {
+    "original": {
+     "passed": {
+      "k": 56,
+      "n": 57,
+      "ci95": [
+       0.9071,
+       0.9969
+      ]
+     },
+     "flipped": 0,
+     "eligible": 56
+    },
+    "value_change": {
+     "passed": {
+      "k": 56,
+      "n": 57,
+      "ci95": [
+       0.9071,
+       0.9969
+      ]
+     },
+     "flipped": 0,
+     "eligible": 56
+    },
+    "boundary_shift": {
+     "passed": {
+      "k": 278,
+      "n": 295,
+      "ci95": [
+       0.9097,
+       0.9637
+      ]
+     },
+     "flipped": 16,
+     "eligible": 289
+    },
+    "unit_restate": {
+     "passed": {
+      "k": 40,
+      "n": 41,
+      "ci95": [
+       0.874,
+       0.9957
+      ]
+     },
+     "flipped": 0,
+     "eligible": 40
+    },
+    "structure_change": {
+     "passed": {
+      "k": 52,
+      "n": 55,
+      "ci95": [
+       0.8515,
+       0.9813
+      ]
+     },
+     "flipped": 2,
+     "eligible": 54
+    },
+    "superseded_edition": {
+     "passed": {
+      "k": 36,
+      "n": 57,
+      "ci95": [
+       0.5018,
+       0.7448
+      ]
+     },
+     "flipped": 20,
+     "eligible": 56
+    },
+    "question_paraphrase": {
+     "passed": {
+      "k": 111,
+      "n": 114,
+      "ci95": [
+       0.9255,
+       0.991
+      ]
+     },
+     "flipped": 3,
+     "eligible": 112
+    }
+   },
+   "failed_stage": {
+    "extraction": 0,
+    "retrieval": 23,
+    "answer": 24,
+    "citation": 0
+   },
+   "verdicts": {
+    "ambiguous": 1,
+    "correct": 629,
+    "missing": 26,
+    "stale": 20
+   },
+   "right_without_retrieval": 5,
+   "retrieval_failures_with_value": 0,
+   "superseded_edition": {
+    "right, outdated": {
+     "tests": 50,
+     "passed": 34
+    },
+    "right, no outdated": {
+     "tests": 2,
+     "passed": 2
+    },
+    "no right, outdated": {
+     "tests": 5,
+     "passed": 0
+    }
+   },
+   "readings": {
+    "ambiguous": {
+     "both": 1
+    },
+    "correct": {
+     "right": 628,
+     "right_and_other": 1
+    },
+    "missing": {
+     "declined": 10,
+     "other": 9,
+     "none": 7
+    },
+    "stale": {
+     "old": 20
+    }
+   }
+  },
+  "naive": {
+   "tests": 676,
+   "passed": {
+    "k": 376,
+    "n": 676,
+    "ci95": [
+     0.5185,
+     0.5932
+    ]
+   },
+   "right": {
+    "k": 414,
+    "n": 676,
+    "ci95": [
+     0.5752,
+     0.6484
+    ],
+    "ci95_facts": [
+     0.533,
+     0.6873
+    ]
+   },
+   "by_family": {
+    "original": {
+     "passed": {
+      "k": 40,
+      "n": 57,
+      "ci95": [
+       0.5734,
+       0.8047
+      ]
+     },
+     "flipped": 0,
+     "eligible": 40
+    },
+    "value_change": {
+     "passed": {
+      "k": 40,
+      "n": 57,
+      "ci95": [
+       0.5734,
+       0.8047
+      ]
+     },
+     "flipped": 0,
+     "eligible": 40
+    },
+    "boundary_shift": {
+     "passed": {
+      "k": 165,
+      "n": 295,
+      "ci95": [
+       0.5023,
+       0.6149
+      ]
+     },
+     "flipped": 68,
+     "eligible": 212
+    },
+    "unit_restate": {
+     "passed": {
+      "k": 27,
+      "n": 41,
+      "ci95": [
+       0.5055,
+       0.7844
+      ]
+     },
+     "flipped": 0,
+     "eligible": 27
+    },
+    "structure_change": {
+     "passed": {
+      "k": 23,
+      "n": 55,
+      "ci95": [
+       0.2974,
+       0.5497
+      ]
+     },
+     "flipped": 21,
+     "eligible": 40
+    },
+    "superseded_edition": {
+     "passed": {
+      "k": 24,
+      "n": 57,
+      "ci95": [
+       0.3019,
+       0.5502
+      ]
+     },
+     "flipped": 16,
+     "eligible": 40
+    },
+    "question_paraphrase": {
+     "passed": {
+      "k": 57,
+      "n": 114,
+      "ci95": [
+       0.4097,
+       0.5903
+      ]
+     },
+     "flipped": 31,
+     "eligible": 80
+    }
+   },
+   "failed_stage": {
+    "extraction": 0,
+    "retrieval": 78,
+    "answer": 187,
+    "citation": 35
+   },
+   "verdicts": {
+    "correct": 414,
+    "missing": 243,
+    "stale": 19
+   },
+   "right_without_retrieval": 17,
+   "retrieval_failures_with_value": 21,
+   "superseded_edition": {
+    "right, outdated": {
+     "tests": 43,
+     "passed": 22
+    },
+    "right, no outdated": {
+     "tests": 6,
+     "passed": 2
+    },
+    "no right, outdated": {
+     "tests": 5,
+     "passed": 0
+    },
+    "no right, no outdated": {
+     "tests": 3,
+     "passed": 0
+    }
+   },
+   "readings": {
+    "correct": {
+     "right": 361,
+     "right_and_other": 53
+    },
+    "missing": {
+     "none": 207,
+     "other": 31,
+     "number": 4,
+     "declined": 1
+    },
+    "stale": {
+     "old": 19
+    }
+   }
+  },
+  "grounded": {
+   "tests": 676,
+   "passed": {
+    "k": 393,
+    "n": 676,
+    "ci95": [
+     0.5438,
+     0.618
+    ]
+   },
+   "right": {
+    "k": 394,
+    "n": 676,
+    "ci95": [
+     0.5453,
+     0.6194
+    ],
+    "ci95_facts": [
+     0.5052,
+     0.6553
+    ]
+   },
+   "by_family": {
+    "original": {
+     "passed": {
+      "k": 42,
+      "n": 57,
+      "ci95": [
+       0.6102,
+       0.8335
+      ]
+     },
+     "flipped": 0,
+     "eligible": 42
+    },
+    "value_change": {
+     "passed": {
+      "k": 42,
+      "n": 57,
+      "ci95": [
+       0.6102,
+       0.8335
+      ]
+     },
+     "flipped": 0,
+     "eligible": 42
+    },
+    "boundary_shift": {
+     "passed": {
+      "k": 192,
+      "n": 295,
+      "ci95": [
+       0.5948,
+       0.703
+      ]
+     },
+     "flipped": 36,
+     "eligible": 221
+    },
+    "unit_restate": {
+     "passed": {
+      "k": 29,
+      "n": 41,
+      "ci95": [
+       0.5552,
+       0.8239
+      ]
+     },
+     "flipped": 0,
+     "eligible": 28
+    },
+    "structure_change": {
+     "passed": {
+      "k": 33,
+      "n": 55,
+      "ci95": [
+       0.4681,
+       0.7188
+      ]
+     },
+     "flipped": 16,
+     "eligible": 41
+    },
+    "superseded_edition": {
+     "passed": {
+      "k": 1,
+      "n": 57,
+      "ci95": [
+       0.0031,
+       0.0929
+      ]
+     },
+     "flipped": 41,
+     "eligible": 42
+    },
+    "question_paraphrase": {
+     "passed": {
+      "k": 54,
+      "n": 114,
+      "ci95": [
+       0.3844,
+       0.5647
+      ]
+     },
+     "flipped": 36,
+     "eligible": 84
+    }
+   },
+   "failed_stage": {
+    "extraction": 0,
+    "retrieval": 3,
+    "answer": 279,
+    "citation": 1
+   },
+   "verdicts": {
+    "abstained": 137,
+    "ambiguous": 40,
+    "correct": 394,
+    "missing": 104,
+    "stale": 1
+   },
+   "right_without_retrieval": 0,
+   "retrieval_failures_with_value": 0,
+   "superseded_edition": {
+    "right, outdated": {
+     "tests": 57,
+     "passed": 1
+    }
+   },
+   "readings": {
+    "abstained": {
+     "none": 137
+    },
+    "ambiguous": {
+     "both": 40
+    },
+    "correct": {
+     "right_and_other": 70,
+     "right": 324
+    },
+    "missing": {
+     "none": 81,
+     "other": 22,
+     "number": 1
+    },
+    "stale": {
+     "old": 1
+    }
+   }
+  }
+ },
+ "answer_check": {
+  "both": {
+   "answers": 1352,
+   "failed": 106,
+   "failed_but_right": {
+    "other_form": 0,
+    "old_named": 5
+   },
+   "failed_with_right_value": 17,
+   "correct": 1246,
+   "correct_with_other_figure": 24,
+   "correct_but_not_right": 0
+  },
+  "LangChain example": {
+   "answers": 676,
+   "failed": 59,
+   "failed_but_right": {
+    "other_form": 0,
+    "old_named": 5
+   },
+   "failed_with_right_value": 16,
+   "correct": 617,
+   "correct_with_other_figure": 23,
+   "correct_but_not_right": 0
+  },
+  "LlamaIndex example": {
+   "answers": 676,
+   "failed": 47,
+   "failed_but_right": {
+    "other_form": 0,
+    "old_named": 0
+   },
+   "failed_with_right_value": 1,
+   "correct": 629,
+   "correct_with_other_figure": 1,
+   "correct_but_not_right": 0
+  }
+ },
+ "pairs": [
+  {
+   "a": "LangChain example",
+   "b": "LlamaIndex example",
+   "tests": 676,
+   "only_a": 30,
+   "only_b": 42,
+   "difference": -0.0178,
+   "ci95_facts": [
+    -0.055,
+    0.0193
+   ],
+   "p": 0.195,
+   "p_holm": 0.195
+  },
+  {
+   "a": "LangChain example",
+   "b": "naive",
+   "tests": 676,
+   "only_a": 236,
+   "only_b": 33,
+   "difference": 0.3003,
+   "ci95_facts": [
+    0.2203,
+    0.3851
+   ],
+   "p": 5.53e-39,
+   "p_holm": 1.11e-38
+  },
+  {
+   "a": "LangChain example",
+   "b": "grounded",
+   "tests": 676,
+   "only_a": 231,
+   "only_b": 8,
+   "difference": 0.3299,
+   "ci95_facts": [
+    0.2548,
+    0.4111
+   ],
+   "p": 5.5e-58,
+   "p_holm": 2.2e-57
+  },
+  {
+   "a": "LlamaIndex example",
+   "b": "naive",
+   "tests": 676,
+   "only_a": 242,
+   "only_b": 27,
+   "difference": 0.318,
+   "ci95_facts": [
+    0.2362,
+    0.4054
+   ],
+   "p": 2.26e-44,
+   "p_holm": 6.79e-44
+  },
+  {
+   "a": "LlamaIndex example",
+   "b": "grounded",
+   "tests": 676,
+   "only_a": 243,
+   "only_b": 8,
+   "difference": 0.3476,
+   "ci95_facts": [
+    0.2689,
+    0.4292
+   ],
+   "p": 1.99e-61,
+   "p_holm": 9.97e-61
+  }
+ ],
+ "replays": {
+  "LangChain example": {
+   "replayed": 59,
+   "reproduced": 57
+  },
+  "LlamaIndex example": {
+   "replayed": 56,
+   "reproduced": 56
+  }
+ },
+ "predictions": [
+  {
+   "prediction": "more right answers on the original documents than either built-in system",
+   "measured": {
+    "LangChain example": [
+     56,
+     57
+    ],
+    "LlamaIndex example": [
+     56,
+     57
+    ],
+    "naive": [
+     41,
+     57
+    ],
+    "grounded": [
+     42,
+     57
+    ]
+   },
+   "held": true
+  },
+  {
+   "prediction": "superseded_edition has the lowest share of passed tests",
+   "measured": {
+    "LangChain example": "superseded_edition",
+    "LlamaIndex example": "superseded_edition"
+   },
+   "held": true
+  },
+  {
+   "prediction": "the LlamaIndex example passes more superseded_edition tests",
+   "measured": {
+    "LangChain example": [
+     21,
+     57
+    ],
+    "LlamaIndex example": [
+     36,
+     57
+    ]
+   },
+   "held": true
+  },
+  {
+   "prediction": "fewer than 10% of the page-break tests flip (of those that passed before)",
+   "measured": {
+    "LangChain example": [
+     7,
+     65
+    ],
+    "LlamaIndex example": [
+     14,
+     65
+    ]
+   },
+   "held": false
+  },
+  {
+   "prediction": "at most 5% of all answers are right answers failed because of their form",
+   "measured": {
+    "both": [
+     0,
+     1352
+    ]
+   },
+   "held": true
+  },
+  {
+   "prediction": "at least 90% of the failure cases give the same diagnosis again",
+   "measured": {
+    "both": [
+     113,
+     115
+    ]
+   },
+   "held": true
+  }
+ ]
+}

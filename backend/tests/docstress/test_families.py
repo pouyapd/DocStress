@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from docstress.edits import (
@@ -12,7 +14,7 @@ from docstress.edits import (
     to_prose,
     to_table,
 )
-from docstress.model import builtin_suite
+from docstress.model import BUILTIN_SUITES, Suite, builtin_suite
 from docstress.values import restated, states
 
 SUITE = builtin_suite("arden_hx200")
@@ -52,6 +54,34 @@ def test_structure_change_moves_between_prose_and_table() -> None:
         to_prose(SUITE, "max_ambient")
     with pytest.raises(EditError):
         to_table(SUITE, "weight")
+
+
+def statements(suite: Suite) -> list[str]:
+    """Every heading, sentence and table row of the documents, in their order."""
+    return [
+        text
+        for document in suite.documents
+        for block in document.blocks
+        for text in (
+            [" | ".join(row) for row in block.rows]
+            if block.kind == "table"
+            else re.split(r"(?<=[.!?])\s+", block.text)
+        )
+    ]
+
+
+@pytest.mark.parametrize("name", sorted(path.stem for path in BUILTIN_SUITES.glob("*.json")))
+def test_structure_change_moves_one_statement_and_keeps_every_other(name: str) -> None:
+    suite = builtin_suite(name)
+    variants = generate_variants(suite, families=("structure_change",))
+    assert variants
+    for variant in variants:
+        assert variant.fact is not None
+        token = f"{{fact:{variant.fact}}}"
+        before, after = statements(suite), statements(prepare(suite, variant).suite)
+        (old,), (new,) = ([s for s in text if token in s] for text in (before, after))
+        assert (" | " in old) != (" | " in new)  # a row becomes a sentence, or the reverse
+        assert [s for s in before if s != old] == [s for s in after if s != new]
 
 
 def test_superseded_edition_keeps_the_old_document_marked() -> None:

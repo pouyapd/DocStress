@@ -1,4 +1,4 @@
-"""Planted bugs, shrinking and the HTTP protocol."""
+"""Planted bugs, shrinking and the HTTP protocol (more on shrinking: test_shrink.py)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,8 @@ from docstress.model import builtin_suite
 from docstress.runner import TargetSpec, run_prepared, run_suite
 from docstress.serve import make_server
 from docstress.shrink import shrink
-from docstress.validate import validate
+from docstress.targets.planted import PREDICTIONS
+from docstress.validate import PlantCheck, format_checks, validate
 
 SUITE = builtin_suite("arden_hx200")
 
@@ -29,6 +30,48 @@ def test_every_planted_bug_is_found_at_its_stage_and_nothing_else() -> None:
     for check in checks:
         assert check.ok, check.to_dict()
         assert check.detected == check.predicted > 0
+
+
+def test_the_self_check_notices_what_does_not_fit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """It must be able to fail: a bug at another stage, one that is not found, a false alarm."""
+    (variant,) = [v for v in generate_variants(SUITE) if v.id == "superseded_edition/weight"]
+    checks = {c.target: c for c in validate(SUITE, [variant])}
+    citation = checks["planted-citation"]
+    assert checks["planted-stale"].ok
+    assert citation.ok
+    _, predict = PREDICTIONS["planted-stale"]
+    monkeypatch.setitem(PREDICTIONS, "planted-stale", ("citation", predict))
+    monkeypatch.setitem(PREDICTIONS, "planted-citation", ("citation", lambda _: False))
+    monkeypatch.setitem(PREDICTIONS, "planted-retrieval", ("retrieval", lambda _: True))
+    checks = {c.target: c for c in validate(SUITE, [variant])}
+    assert checks["planted-stale"].misattributed == [
+        "superseded_edition/weight::q_weight -> answer"
+    ]
+    assert len(checks["planted-citation"].false_alarms) == citation.detected > 0
+    assert len(checks["planted-retrieval"].missed) == checks["planted-retrieval"].tests > 0
+    assert not any(checks[f"planted-{bug}"].ok for bug in ("stale", "citation", "retrieval"))
+
+
+def test_the_self_check_names_the_tests_that_do_not_fit() -> None:
+    good = PlantCheck("planted-stale", "answer", tests=20, predicted=2, detected=2)
+    bad = PlantCheck(
+        "planted-citation",
+        "citation",
+        tests=20,
+        predicted=9,
+        detected=1,
+        missed=[f"missed {i}" for i in range(7)],
+        misattributed=["moved -> answer"],
+        false_alarms=["not planted"],
+    )
+    _, first, second, *details = format_checks([good, bad]).splitlines()
+    assert first.split() == ["planted-stale", "answer", "20", "2", "2", "ok"]
+    assert second.endswith("FAILED (9 problems)")
+    assert details == [
+        *(f"    missed: missed {i}" for i in range(5)),  # the first five of each kind
+        "    misattributed: moved -> answer",
+        "    false alarm: not planted",
+    ]
 
 
 def test_shrinking_keeps_the_failure_and_removes_the_rest() -> None:

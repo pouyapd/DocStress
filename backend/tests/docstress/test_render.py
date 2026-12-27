@@ -42,6 +42,19 @@ def test_fragments_are_on_their_pages() -> None:
         assert location.value_page in location.pages
 
 
+@pytest.mark.parametrize("name", sorted(p.stem for p in BUILTIN_SUITES.glob("*.json")))
+def test_the_fragments_together_are_the_sentence(name: str) -> None:
+    suite = builtin_suite(name)
+    split = [v for v in generate_variants(suite, families=("boundary_shift",)) if "split" in v.id]
+    for variant in [ORIGINAL, *split]:
+        rendered = prepare(suite, variant).rendered
+        assert set(rendered.locations) == set(suite.facts)
+        for fact, location in rendered.locations.items():
+            parts = " ".join(text for _, text in location.fragments)
+            assert normalise(parts) == location.sentence, (variant.id, fact)
+            assert suite.facts[fact].value.text in location.sentence
+
+
 def test_page_split_before_value_moves_the_value_to_the_next_page() -> None:
     original = prepare(SUITE, ORIGINAL).rendered.locations["max_pressure"]
     split = prepare(SUITE, _variant("max_pressure", mode="page_split", where="before_value"))

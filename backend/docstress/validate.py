@@ -7,7 +7,6 @@ predicted tests, attributes each of them to the planted stage, and passes every 
 
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -28,7 +27,6 @@ class PlantCheck:
     missed: list[str] = field(default_factory=list)
     misattributed: list[str] = field(default_factory=list)
     false_alarms: list[str] = field(default_factory=list)
-    attributed: Counter[str] = field(default_factory=Counter)
 
     @property
     def ok(self) -> bool:
@@ -62,8 +60,6 @@ def validate(suite: Suite, variants: list[Variant] | None = None) -> list[PlantC
                 predicted = result.question.id in must_fail
                 failed = not result.diagnosis.passed
                 check.predicted += predicted
-                if failed:
-                    check.attributed[str(result.diagnosis.failed_stage)] += 1
                 if predicted and not failed:
                     check.missed.append(key)
                 elif failed and not predicted:

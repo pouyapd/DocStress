@@ -321,7 +321,7 @@ function HelpDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
         </li>
         <li>
           <strong>Reproduce.</strong> Download any failure as a case file; replay checks that the PDFs are byte-identical and the
-          diagnosis is the same, and shrinking removes everything the failure does not need.
+          diagnosis is the same, and shrinking leaves out the text that the failure does not need.
         </li>
       </ol>
       <h3>Terms</h3>

@@ -293,7 +293,7 @@ describe("application", () => {
       },
       cancel: async () => undefined,
       replay: async () => ({ reproduced: true, documents_identical: true, differences: [] }),
-      shrink: async () => ({ case: {}, blocks: [3, 1], documents: [2, 1] }),
+      shrink: async () => ({ case: {}, blocks: [3, 1], documents: [2, 1], minimal: true }),
       checkHttp: async () => ({ reachable: true, status: 200, extracted: false, detail: "Reachable" }),
     };
     render(<App backend={backend} initialRuns={[entry]} />);

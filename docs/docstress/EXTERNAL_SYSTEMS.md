@@ -16,7 +16,8 @@ predictions, was public before the run started. There was one run; no job was re
   current one, 22 a page break next to the figure.
 * **DocStress was wrong too.** It failed 9 right answers that write the number as a word ("Three
   months."), and it is stricter than a reader with answers that name both editions. It passed no
-  answer without the right value.
+  answer without the right value. Number words are read since; this page gives the numbers of the
+  run, and [one table](#corrected-since) what the correction changes.
 * **113 of 115 failures came back** with the same diagnosis when their case file was run again.
 * **Five of six predictions held.** The one that did not: page breaks were expected to flip fewer
   than 10% of the tests; they flipped 7 of 65 and 15 of 65.
@@ -196,14 +197,45 @@ Each case ran again on the same machine, at temperature 0 with a fixed seed. Two
 LangChain example changed, and both were right the second time. The reason was not examined. With a
 language model, one failing test is a hint and not a proof: run its case again.
 
-## Errors of ours that the run showed
+## Corrected since
 
-The protocol keeps the numbers of the run as they are; corrections come later and are marked.
+The run showed two errors of ours. The protocol keeps the numbers of the run as they are;
+corrections come later and are marked. Both were corrected on 27 December 2026:
 
-1. **The answer check does not read numbers in words.** It was a
+1. **The answer check did not read numbers in words.** It was a
    [known limit](DIAGNOSTIC_EVALUATION.md#known-limits-probes). Here it cost 9 of 1,352 answers, all
-   on one fact: "Three months." for 3 months.
-2. **The second reading trusts a label at the wrong figure**, as described above.
+   on one fact: "Three months." for 3 months. It now reads whole numbers up to one hundred in words
+   too.
+2. **The second reading trusted a label at the wrong figure**, as described above. A remark in
+   brackets now belongs to the figure inside them, or else to the last one before them.
+
+The same 1,352 answers, judged again (nothing was generated again). Twelve tests change: 9
+verdicts and 3 second readings.
+
+|  | In the run | Corrected |
+| --- | --- | --- |
+| LlamaIndex example: right answers | 620 of 676 (91.7%, 88.1% to 94.7%) | 629 of 676 (93.0%, 90.4% to 95.2%) |
+| LlamaIndex example: flips | 50 | 41 |
+| LlamaIndex example: `value_change`, passed (flips) | 55/57 (1) | 56/57 (0) |
+| LlamaIndex example: `boundary_shift`, passed (flips) | 273/295 (21) | 278/295 (16) |
+| LlamaIndex example: `superseded_edition`, passed (flips) | 35/57 (21) | 36/57 (20) |
+| LlamaIndex example: `question_paraphrase`, passed (flips) | 109/114 (5) | 111/114 (3) |
+| LlamaIndex example: failures that start at answer | 33 | 24 |
+| LangChain example minus LlamaIndex example | -0.4 points (-4.3 to +3.7) | -1.8 points (-5.5 to +1.9) |
+| LlamaIndex example minus naive | +30.5 points (+21.7 to +39.9) | +31.8 points (+23.6 to +40.5) |
+| LlamaIndex example minus grounded | +33.4 points (+25.6 to +41.6) | +34.8 points (+26.9 to +42.9) |
+| failures of both | 115 | 106 |
+| of these, right by the second reading | at least 17, at most 26 | at least 5, at most 17 |
+| prediction 3 | LangChain example: 21/57; LlamaIndex example: 35/57: yes | LangChain example: 21/57; LlamaIndex example: 36/57: yes |
+| prediction 4 | LangChain example: 7/65; LlamaIndex example: 15/65: **no** | LangChain example: 7/65; LlamaIndex example: 14/65: **no** |
+| prediction 5 | both: 9/1352: yes | both: 0/1352: yes |
+
+No prediction has another outcome, and no verdict on the two built-in systems changes. The table has
+the main numbers; all of them are in `summary-corrected.json`.
+
+**Not changed:** an answer that names both editions and says which one is outdated still fails, as
+`ambiguous`. DocStress would have to trust the label in the answer, and the model put it at the wrong
+figure in 3 of 8 such answers.
 
 ## What this does not show
 
@@ -221,15 +253,23 @@ The protocol keeps the numbers of the run as they are; corrections come later an
 `evaluation/external-systems/results/` holds
 
 * `reports/`: the twelve reports as DocStress wrote them, with every passage and answer. The
-  [demo](https://pouyapd.github.io/DocStress/) shows them next to the built-in systems;
+  [demo](https://pouyapd.github.io/DocStress/) shows them next to the built-in systems, with the
+  corrected verdicts;
 * `answers.jsonl`: one line per test, with the answer, both verdicts and what was retrieved;
 * `runs.json`: versions, model digest, processor and time of each job;
-* `summary.json`: every number on this page.
+* `summary.json`: every number of the run on this page;
+* `corrections.jsonl` and `summary-corrected.json`: the twelve tests that change, and every number
+  after the corrections.
 
 ```bash
-python scripts/external_systems.py summary --check   # the same numbers from the saved answers?
-python scripts/external_systems.py summary           # the tables on this page
+python scripts/external_systems.py summary --check     # the same numbers from the saved answers?
+python scripts/external_systems.py summary             # the tables on this page
+python scripts/external_systems.py corrected --check   # and after the corrections?
+python scripts/external_systems.py corrected           # the table of corrections
 ```
+
+Commit [`3a8c27e`](https://github.com/pouyapd/DocStress/tree/3a8c27e) has DocStress, the two programs
+and the analysis script as they were in the run.
 
 The [run](https://github.com/pouyapd/DocStress/actions/runs/52012252949) took twelve jobs on GitHub's
 free machines without a graphics card: 25 to 110 minutes per suite, 10 hours in all. To repeat it,

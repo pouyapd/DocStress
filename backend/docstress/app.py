@@ -227,14 +227,9 @@ def create_app(static_dir: Path | None = None) -> FastAPI:
 
         try:
             _confirmed_case(case, allow_url)
-            result = shrink(case)
+            return shrink(case).to_dict()
         except (KeyError, ValueError, RuntimeError) as error:
             raise HTTPException(422, str(error)) from error
-        return {
-            "case": result.case,
-            "blocks": [result.blocks_before, result.blocks_after],
-            "documents": [result.documents_before, result.documents_after],
-        }
 
     if static_dir is not None and (static_dir / "docstress.html").exists():
         app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")

@@ -1,6 +1,6 @@
 /** Systems DocStress does not come with, tested over HTTP: several in one run, and stages they hide. */
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { App } from "../App";
 import type { Backend, Info, RunRequest } from "../backend";
@@ -81,7 +81,7 @@ function backend(kind: "browser" | "local"): Backend {
     run: async () => four,
     cancel: async () => undefined,
     replay: async () => ({ reproduced: true, documents_identical: true, differences: [] }),
-    shrink: async () => ({ case: {}, blocks: [1, 1], documents: [1, 1] }),
+    shrink: async () => ({ case: {}, blocks: [1, 1], documents: [1, 1], minimal: true }),
     checkHttp: async () => ({ reachable: true, status: 200, extracted: false, detail: "" }),
     onStage: () => () => undefined, // of the browser runner
   } as Backend;
@@ -170,6 +170,30 @@ describe("a failure of a system behind HTTP", () => {
     const main = await show(["failures", "r", failure.id], four, backend("local"));
     expect(within(main).getByRole("button", { name: "Replay" })).toBeEnabled();
     expect(main).toHaveTextContent("Not replayed in this session. Use Replay above.");
+  });
+});
+
+describe("a failure that was shrunk", () => {
+  const failure = failuresOf(four).find((f) => f.row.target === "naive")!;
+
+  it.each([
+    [true, "Minimal case downloaded", "Without any one of these blocks, the failure is gone or a different one."],
+    [false, "Smaller case downloaded", "The search stopped at its limit; a smaller case may exist."],
+  ])("says whether the case is as small as it gets: %s", async (minimal, title, sentence) => {
+    const files: string[] = [];
+    // jsdom has neither object URLs nor downloads.
+    Object.assign(URL, { createObjectURL: () => "blob:case", revokeObjectURL: () => undefined });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      files.push(this.download);
+    });
+    const runner: Backend = { ...backend("local"), shrink: async () => ({ case: {}, blocks: [12, 2], documents: [2, 1], minimal }) };
+    const main = await show(["failures", "r", failure.id], four, runner);
+    fireEvent.click(within(main).getByRole("button", { name: "Shrink" }));
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.getByText("Reduced from 2 documents and 12 blocks to 1 document and 2 blocks.")).toBeInTheDocument();
+    expect(main).toHaveTextContent(`Shrunk to 1 document and 2 blocks (from 2 and 12). ${sentence}`);
+    expect(files).toEqual([expect.stringMatching(/^naive__.+\.min\.json$/)]);
+    click.mockRestore();
   });
 });
 
